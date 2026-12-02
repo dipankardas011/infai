@@ -8,9 +8,11 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -196,24 +198,11 @@ func (s *MemoryStore) recoverJobs() error {
 func (s *MemoryStore) load() (*MemoryState, error) {
 	st := newMemoryState()
 
-	err := s.loadObjects(memoriesRel, func(id uuid.UUID, data []byte) error {
-		m, err := decodeMemory(data)
-		if err != nil {
-			return err
-		}
-		if m.ID != id {
-			return fmt.Errorf("id %s does not match the file name", m.ID)
-		}
-		if err := checkScope(m.Scope); err != nil {
-			return err
-		}
-		m.Body = ""
-		st.memories[id] = m
-		return nil
-	})
+	memories, err := s.loadMemories()
 	if err != nil {
 		return nil, err
 	}
+	st.memories = memories
 
 	ids, err := s.listObjectIDs(experiencesRel)
 	if err != nil {
@@ -281,22 +270,60 @@ func (s *MemoryStore) listObjectIDs(dir string) ([]uuid.UUID, error) {
 	return ids, nil
 }
 
-func (s *MemoryStore) loadObjects(dir string, add func(uuid.UUID, []byte) error) error {
-	ids, err := s.listObjectIDs(dir)
+// File opens and YAML parsing dominate startup, so they are spread over the
+// cores. Each worker fills its own slots, so no lock is needed.
+func (s *MemoryStore) loadMemories() (map[uuid.UUID]Memory, error) {
+	ids, err := s.listObjectIDs(memoriesRel)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, id := range ids {
-		rel := filepath.Join(dir, id.String()+".md")
-		data, err := os.ReadFile(s.path(rel))
-		if err != nil {
-			return fmt.Errorf("memory store: %s: %w", rel, err)
-		}
-		if err := add(id, data); err != nil {
-			return fmt.Errorf("memory store: %s: %w", rel, err)
-		}
+
+	loaded := make([]Memory, len(ids))
+	errs := make([]error, len(ids))
+	var claimed atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), len(ids)) {
+		wg.Go(func() {
+			for {
+				i := int(claimed.Add(1)) - 1 // each index is handed to exactly one worker
+				if i >= len(ids) {
+					return
+				}
+				loaded[i], errs[i] = s.readMemoryFile(ids[i])
+			}
+		})
 	}
-	return nil
+	wg.Wait()
+
+	memories := make(map[uuid.UUID]Memory, len(ids))
+	for i, m := range loaded {
+		if errs[i] != nil {
+			return nil, errs[i]
+		}
+		m.Body = ""
+		memories[m.ID] = m
+	}
+	return memories, nil
+}
+
+func (s *MemoryStore) readMemoryFile(id uuid.UUID) (Memory, error) {
+	rel := memoryRel(id)
+	data, err := os.ReadFile(s.path(rel))
+	if err != nil {
+		return Memory{}, fmt.Errorf("memory store: %s: %w", rel, err)
+	}
+
+	m, err := decodeMemory(data)
+	if err != nil {
+		return Memory{}, fmt.Errorf("memory store: %s: %w", rel, err)
+	}
+
+	m.ID = id
+
+	if err := checkScope(m.Scope); err != nil {
+		return Memory{}, fmt.Errorf("memory store: %s: %w", rel, err)
+	}
+	return m, nil
 }
 
 func (s *MemoryStore) loadProject(st *MemoryState, id uuid.UUID) error {
@@ -345,16 +372,7 @@ func (s *MemoryStore) ReadMemory(id uuid.UUID) (Memory, error) {
 	if _, ok := s.state.memories[id]; !ok {
 		return Memory{}, fmt.Errorf("memory store: memory %s not found", id)
 	}
-	rel := memoryRel(id)
-	data, err := os.ReadFile(s.path(rel))
-	if err != nil {
-		return Memory{}, fmt.Errorf("memory store: %s: %w", rel, err)
-	}
-	m, err := decodeMemory(data)
-	if err != nil {
-		return Memory{}, fmt.Errorf("memory store: %s: %w", rel, err)
-	}
-	return m, nil
+	return s.readMemoryFile(id)
 }
 
 // ReadExperience reads an active experience from disk.
