@@ -137,11 +137,6 @@ type Edge struct {
 	NeedsReview bool      `json:"needs_review,omitempty"`
 }
 
-type Project struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
-}
-
 type Brief struct {
 	Revision int    `yaml:"revision"`
 	Text     string `yaml:"-"`

@@ -67,9 +67,8 @@ type commitJournal struct {
 	Backups []fileBackup `json:"backups"`
 }
 
-// Commit applies cs all-or-nothing. check runs under the commit lock before
-// anything is written and its error is returned as is (layer-2 checks 4 and
-// 6). §.agents/design/memory.md 8.10
+// Commit applies cs all-or-nothing. check runs under the commit lock on the
+// state the commit will produce, before anything is written
 func (s *MemoryStore) Commit(cs ChangeSet, check func(*MemoryState) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -83,15 +82,14 @@ func (s *MemoryStore) Commit(cs ChangeSet, check func(*MemoryState) error) error
 	if _, err := os.Stat(s.path(dir)); err != nil {
 		return fmt.Errorf("memory store: job %s: %w", cs.JobID, err)
 	}
-	if check != nil {
-		if err := check(s.state); err != nil {
-			return err
-		}
-	}
-
 	next, ops, err := s.plan(cs)
 	if err != nil {
 		return fmt.Errorf("memory store: %w", err)
+	}
+	if check != nil {
+		if err := check(next); err != nil {
+			return err
+		}
 	}
 	j, err := s.stage(dir, cs.JobID, ops)
 	if err != nil {
@@ -125,22 +123,14 @@ func (s *MemoryStore) plan(cs ChangeSet) (*MemoryState, []fileOp, error) {
 	if err := newExp.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("experience: %w", err)
 	}
-	if err := checkProjectKnown(next, newExp.Scope); err != nil {
-		return nil, nil, fmt.Errorf("experience: %w", err)
-	}
-
-	if _, ok := cur.activeExperiences[newExp.ID]; ok {
+	if cur.activeExperiences.Exists(newExp.ID) {
 		return nil, nil, fmt.Errorf("experience %s already exists", newExp.ID)
 	}
-	next.activeExperiences[newExp.ID] = struct{}{}
+	next.activeExperiences.Add(newExp.ID)
 
 	relinked := ds.NewSet[uuid.UUID]()
 	for i, m := range cs.Memories {
 		if err := m.Validate(); err != nil {
-			return nil, nil, fmt.Errorf("memories[%d]: %w", i, err)
-		}
-
-		if err := checkProjectKnown(next, m.Scope); err != nil {
 			return nil, nil, fmt.Errorf("memories[%d]: %w", i, err)
 		}
 
@@ -149,7 +139,7 @@ func (s *MemoryStore) plan(cs ChangeSet) (*MemoryState, []fileOp, error) {
 		}
 
 		relinked.Add(m.ID)
-		inState := m
+		inState := cloneMemory(m)
 		inState.Body = ""
 		next.memories[m.ID] = inState
 	}
@@ -188,9 +178,6 @@ func (s *MemoryStore) plan(cs ChangeSet) (*MemoryState, []fileOp, error) {
 
 	var briefChanged bool
 	if b := cs.Brief; b != nil {
-		if _, ok := next.projects[b.ProjectID]; !ok {
-			return nil, nil, fmt.Errorf("brief: project %s not found", b.ProjectID)
-		}
 		text := strings.TrimSpace(b.Text)
 		if err := checkText("brief", text, MaxBrief, true); err != nil {
 			return nil, nil, err
@@ -204,14 +191,14 @@ func (s *MemoryStore) plan(cs ChangeSet) (*MemoryState, []fileOp, error) {
 	next.indexLinksTo()
 
 	var moves []fileOp
-	for id := range next.activeExperiences {
+	for _, id := range next.activeExperiences.ToSlice() {
 		if next.hasEvidence(id) {
 			continue
 		}
 		if id != newExp.ID { // the new one is written straight into orphaned/
 			moves = append(moves, fileOp{Kind: opMove, MoveFrom: experienceRel(id, false), Path: experienceRel(id, true)})
 		}
-		delete(next.activeExperiences, id)
+		next.activeExperiences.Remove(id)
 	}
 	sort.Slice(moves, func(i, j int) bool { return moves[i].Path < moves[j].Path })
 
@@ -225,7 +212,7 @@ func (s *MemoryStore) plan(cs ChangeSet) (*MemoryState, []fileOp, error) {
 	}
 
 	data, err := encodeExperience(newExp)
-	_, newExpActive := next.activeExperiences[newExp.ID]
+	newExpActive := next.activeExperiences.Exists(newExp.ID)
 	if err := write(experienceRel(newExp.ID, !newExpActive), data, err); err != nil {
 		return nil, nil, err
 	}
@@ -238,10 +225,10 @@ func (s *MemoryStore) plan(cs ChangeSet) (*MemoryState, []fileOp, error) {
 
 	scopes := ds.NewSet[Scope]()
 	for _, id := range relinked.ToSlice() {
-		if sc, ok := cur.placement(id); ok {
+		if sc, ok := cur.scopeOf(id); ok {
 			scopes.Add(sc)
 		}
-		if sc, ok := next.placement(id); ok {
+		if sc, ok := next.scopeOf(id); ok {
 			scopes.Add(sc)
 		}
 	}
@@ -295,27 +282,30 @@ func (s *MemoryStore) appendedLearning(rel string, entry LearningEntry, expID uu
 	return append(append(old, line...), '\n'), nil
 }
 
-func checkProjectKnown(st *MemoryState, scope Scope) error {
-	if pid, ok := scope.ProjectID(); ok {
-		if _, known := st.projects[pid]; !known {
-			return fmt.Errorf("scope %s: project not found", scope)
+// linkKey identifies one outgoing link, for duplicate detection.
+type linkKey struct {
+	to   uuid.UUID
+	kind EdgeType
+}
+
+// checkUniqueLinks rejects a repeated target and kind in one object's links.
+func checkUniqueLinks(edges []Edge) error {
+	seen := ds.NewSet[linkKey]()
+	for i, e := range edges {
+		k := linkKey{e.To, e.Type}
+		if seen.Exists(k) {
+			return fmt.Errorf("[%d]: duplicate %s link to %s", i, e.Type, e.To)
 		}
+		seen.Add(k)
 	}
 	return nil
 }
 
-// Memory targets may be missing: a link to a retired memory stays until its
-// dependent is reviewed.
 func checkLinks(next *MemoryState, from uuid.UUID, edges []Edge) error {
+	if err := checkUniqueLinks(edges); err != nil {
+		return err
+	}
 	_, fromMemory := next.memories[from]
-	if _, fromProject := next.projects[from]; !fromMemory && !fromProject {
-		return errors.New("no such memory or project")
-	}
-	type key struct {
-		to uuid.UUID
-		t  EdgeType
-	}
-	seen := ds.NewSet[key]()
 	for i, e := range edges {
 		if e.From != from {
 			return fmt.Errorf("[%d]: from is %s", i, e.From)
@@ -328,7 +318,7 @@ func checkLinks(next *MemoryState, from uuid.UUID, edges []Edge) error {
 			if !fromMemory {
 				return fmt.Errorf("[%d]: evidenced_by must start at a memory", i)
 			}
-			if _, ok := next.activeExperiences[e.To]; !ok {
+			if !next.activeExperiences.Exists(e.To) {
 				return fmt.Errorf("[%d]: experience %s not found", i, e.To)
 			}
 		case EdgeGeneralizes, EdgeRelated:
@@ -345,11 +335,6 @@ func checkLinks(next *MemoryState, from uuid.UUID, edges []Edge) error {
 		default:
 			return fmt.Errorf("[%d]: unknown type %q", i, e.Type)
 		}
-		k := key{e.To, e.Type}
-		if seen.Exists(k) {
-			return fmt.Errorf("[%d]: duplicate %s link to %s", i, e.Type, e.To)
-		}
-		seen.Add(k)
 	}
 	return nil
 }
@@ -403,6 +388,9 @@ func (s *MemoryStore) stage(dir string, jobID uuid.UUID, ops []fileOp) (*commitJ
 		j.Ops = append(j.Ops, op)
 	}
 
+	if err := syncDir(s.path(stageRel)); err != nil {
+		return nil, err
+	}
 	data, err := json.Marshal(j)
 	if err != nil {
 		return nil, err
@@ -453,38 +441,49 @@ func (s *MemoryStore) apply(j *commitJournal) error {
 			return err
 		}
 	}
-	return os.Remove(s.path(filepath.Join(jobRel(j.JobID), journalFileName)))
+	if err := os.Remove(s.path(filepath.Join(jobRel(j.JobID), journalFileName))); err != nil {
+		return err
+	}
+	return syncDir(s.path(jobRel(j.JobID)))
 }
 
 // rollback is idempotent: a crash halfway through is finished at startup.
 func (s *MemoryStore) rollback(j *commitJournal) error {
 	var errs []error
+	dirs := ds.NewSet[string]()
 	for _, b := range j.Backups {
 		path := s.path(b.Path)
+		dirs.Add(filepath.Dir(path))
 		if !b.Existed {
 			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 				errs = append(errs, err)
 			}
 			continue
 		}
+
 		data, err := os.ReadFile(s.path(b.Copy))
-		if err == nil {
-			if err = EnsureDir(filepath.Dir(path)); err == nil {
-				err = atomicWrite(path, data, 0o600)
-			}
-		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("restore %s: %w", b.Path, err))
+		} else {
+			if err = EnsureDir(filepath.Dir(path)); err == nil {
+				err = writeFileSynced(path, data, 0o600)
+			}
+		}
+	}
+
+	for _, dir := range dirs.ToSlice() {
+		if err := syncDir(dir); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 	err := os.Remove(s.path(filepath.Join(jobRel(j.JobID), journalFileName)))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-	return err
+	return syncDir(s.path(jobRel(j.JobID)))
 }
 
 // readJournal returns nil, nil when the job has no commit.json.
@@ -498,7 +497,7 @@ func (s *MemoryStore) readJournal(dir string) (*commitJournal, error) {
 	}
 	var j commitJournal
 	if err := json.Unmarshal(data, &j); err != nil {
-		return nil, fmt.Errorf("memory store: parse journal %s: %w", dir, err)
+		return nil, fmt.Errorf("memory store: parse journal %s: %w; move that folder aside to start without it", dir, err)
 	}
 	return &j, nil
 }

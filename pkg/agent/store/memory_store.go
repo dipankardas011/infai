@@ -1,10 +1,8 @@
 package store
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"iter"
 	"maps"
 	"os"
 	"path/filepath"
@@ -15,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/dipankardas011/infai/pkg/ds"
 	"github.com/google/uuid"
 )
 
@@ -27,8 +26,8 @@ var ErrMemoryStoreClosed = errors.New("memory store: closed")
 // ReadExperience.
 type MemoryState struct {
 	memories          map[uuid.UUID]Memory
-	activeExperiences map[uuid.UUID]struct{}
-	projects          map[uuid.UUID]Project
+	activeExperiences *ds.Set[uuid.UUID]
+	projects          *ds.Set[uuid.UUID]
 	briefs            map[uuid.UUID]Brief
 	linksFrom         map[uuid.UUID][]Edge
 	linksTo           map[uuid.UUID][]Edge
@@ -37,8 +36,8 @@ type MemoryState struct {
 func newMemoryState() *MemoryState {
 	return &MemoryState{
 		memories:          map[uuid.UUID]Memory{},
-		activeExperiences: map[uuid.UUID]struct{}{},
-		projects:          map[uuid.UUID]Project{},
+		activeExperiences: ds.NewSet[uuid.UUID](),
+		projects:          ds.NewSet[uuid.UUID](),
 		briefs:            map[uuid.UUID]Brief{},
 		linksFrom:         map[uuid.UUID][]Edge{},
 		linksTo:           map[uuid.UUID][]Edge{},
@@ -50,8 +49,8 @@ func newMemoryState() *MemoryState {
 func (st *MemoryState) clone() *MemoryState {
 	return &MemoryState{
 		memories:          maps.Clone(st.memories),
-		activeExperiences: maps.Clone(st.activeExperiences),
-		projects:          maps.Clone(st.projects),
+		activeExperiences: st.activeExperiences.Clone(),
+		projects:          st.projects.Clone(),
 		briefs:            maps.Clone(st.briefs),
 		linksFrom:         maps.Clone(st.linksFrom),
 		linksTo:           st.linksTo,
@@ -67,20 +66,31 @@ func (st *MemoryState) indexLinksTo() {
 	}
 }
 
+// placement is only used while loading: a link whose from is neither a memory
+// nor a project folder on disk is a leftover and is dropped.
 func (st *MemoryState) placement(from uuid.UUID) (Scope, bool) {
 	if m, ok := st.memories[from]; ok {
 		return m.Scope, true
 	}
-	if _, ok := st.projects[from]; ok {
+	if st.projects.Exists(from) {
 		return ProjectScope(from), true
 	}
 	return "", false
 }
 
+// scopeOf is where from's outgoing links are stored: a memory's own scope, or
+// the project whose id it is. A project needs no folder to exist first.
+func (st *MemoryState) scopeOf(from uuid.UUID) (Scope, bool) {
+	if m, ok := st.memories[from]; ok {
+		return m.Scope, true
+	}
+	return ProjectScope(from), true
+}
+
 func (st *MemoryState) linksStoredIn(scope Scope) []Edge {
 	var edges []Edge
 	for from, links := range st.linksFrom {
-		if s, _ := st.placement(from); s == scope {
+		if s, _ := st.scopeOf(from); s == scope {
 			edges = append(edges, links...)
 		}
 	}
@@ -91,32 +101,14 @@ func (st *MemoryState) hasEvidence(experienceID uuid.UUID) bool {
 	return slices.ContainsFunc(st.linksTo[experienceID], func(e Edge) bool { return e.Type == EdgeEvidencedBy })
 }
 
-// Memory has an empty Body; MemoryStore.ReadMemory returns the full memory.
-func (st *MemoryState) Memory(id uuid.UUID) (Memory, bool) {
-	m, ok := st.memories[id]
-	return m, ok
-}
-
-func (st *MemoryState) Memories() iter.Seq[Memory] {
-	return maps.Values(st.memories)
+func cloneMemory(m Memory) Memory {
+	m.Triggers = slices.Clone(m.Triggers)
+	m.Tags = slices.Clone(m.Tags)
+	return m
 }
 
 func (st *MemoryState) HasExperience(id uuid.UUID) bool {
-	_, ok := st.activeExperiences[id]
-	return ok
-}
-
-func (st *MemoryState) ExperienceIDs() iter.Seq[uuid.UUID] {
-	return maps.Keys(st.activeExperiences)
-}
-
-func (st *MemoryState) Project(id uuid.UUID) (Project, bool) {
-	p, ok := st.projects[id]
-	return p, ok
-}
-
-func (st *MemoryState) Projects() iter.Seq[Project] {
-	return maps.Values(st.projects)
+	return st.activeExperiences.Exists(id)
 }
 
 func (st *MemoryState) Brief(projectID uuid.UUID) (Brief, bool) {
@@ -134,8 +126,7 @@ func (st *MemoryState) LinksTo(id uuid.UUID) []Edge {
 
 // MemoryStore is the single writer of the memory folder.
 type MemoryStore struct {
-	root string
-
+	root   string
 	mu     sync.RWMutex
 	state  *MemoryState
 	closed bool
@@ -185,7 +176,7 @@ func (s *MemoryStore) recoverJobs() error {
 		}
 		if j != nil {
 			if err := s.rollback(j); err != nil {
-				return fmt.Errorf("memory store: roll back job %s: %w", e.Name(), err)
+				return fmt.Errorf("memory store: roll back job %s: %w; move that folder aside to start without it", e.Name(), err)
 			}
 		}
 		if err := os.RemoveAll(s.path(dir)); err != nil {
@@ -209,7 +200,7 @@ func (s *MemoryStore) load() (*MemoryState, error) {
 		return nil, err
 	}
 	for _, id := range ids {
-		st.activeExperiences[id] = struct{}{}
+		st.activeExperiences.Add(id)
 	}
 
 	scopes, err := os.ReadDir(s.path(mappingsRel))
@@ -242,8 +233,6 @@ func (s *MemoryStore) load() (*MemoryState, error) {
 		edges = append(edges, scoped...)
 	}
 	for _, e := range edges {
-		// Links from a missing memory are leftovers of a hand edit: retire
-		// deletes them anyway.
 		if _, ok := st.placement(e.From); ok {
 			st.linksFrom[e.From] = append(st.linksFrom[e.From], e)
 		}
@@ -327,24 +316,10 @@ func (s *MemoryStore) readMemoryFile(id uuid.UUID) (Memory, error) {
 }
 
 func (s *MemoryStore) loadProject(st *MemoryState, id uuid.UUID) error {
-	p := Project{ID: id}
-	rel := projectFileRel(id, projectFileName)
-	data, err := os.ReadFile(s.path(rel))
-	switch {
-	case err == nil:
-		if err := json.Unmarshal(data, &p); err != nil {
-			return fmt.Errorf("memory store: %s: %w", rel, err)
-		}
-		if p.ID != id {
-			return fmt.Errorf("memory store: %s: id %s does not match the folder", rel, p.ID)
-		}
-	case !errors.Is(err, os.ErrNotExist):
-		return fmt.Errorf("memory store: %s: %w", rel, err)
-	}
-	st.projects[id] = p
+	st.projects.Add(id)
 
-	rel = projectFileRel(id, briefFileName)
-	data, err = os.ReadFile(s.path(rel))
+	rel := projectFileRel(id, briefFileName)
+	data, err := os.ReadFile(s.path(rel))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -379,7 +354,7 @@ func (s *MemoryStore) ReadMemory(id uuid.UUID) (Memory, error) {
 func (s *MemoryStore) ReadExperience(id uuid.UUID) (Experience, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if _, ok := s.state.activeExperiences[id]; !ok {
+	if !s.state.activeExperiences.Exists(id) {
 		return Experience{}, fmt.Errorf("memory store: experience %s not found", id)
 	}
 	rel := experienceRel(id, false)
@@ -405,52 +380,6 @@ func (s *MemoryStore) writable() error {
 		return fmt.Errorf("memory store: unusable until restart: %w", s.broken)
 	}
 	return nil
-}
-
-// EnsureProject only uses name when the project has none yet.
-func (s *MemoryStore) EnsureProject(id uuid.UUID, name string) (Project, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.writable(); err != nil {
-		return Project{}, err
-	}
-	if p, ok := s.state.projects[id]; ok && p.Name != "" {
-		return p, nil
-	}
-	return s.writeProject(Project{ID: id, Name: name})
-}
-
-func (s *MemoryStore) RenameProject(id uuid.UUID, name string) (Project, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.writable(); err != nil {
-		return Project{}, err
-	}
-	if _, ok := s.state.projects[id]; !ok {
-		return Project{}, fmt.Errorf("memory store: project %s not found", id)
-	}
-	return s.writeProject(Project{ID: id, Name: name})
-}
-
-func (s *MemoryStore) writeProject(p Project) (Project, error) {
-	if p.ID == uuid.Nil || strings.TrimSpace(p.Name) == "" {
-		return Project{}, errors.New("memory store: project needs an id and a name")
-	}
-	data, err := json.Marshal(p)
-	if err != nil {
-		return Project{}, err
-	}
-	path := s.path(projectFileRel(p.ID, projectFileName))
-	if err := EnsureDir(filepath.Dir(path)); err != nil {
-		return Project{}, err
-	}
-	if err := atomicWrite(path, data, 0o600); err != nil {
-		return Project{}, fmt.Errorf("memory store: %w", err)
-	}
-	next := s.state.clone()
-	next.projects[p.ID] = p
-	s.state = next
-	return p, nil
 }
 
 func (s *MemoryStore) AppendUsage(scope Scope, events ...UsageEvent) error {

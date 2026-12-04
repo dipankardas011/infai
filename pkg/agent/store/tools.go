@@ -124,7 +124,7 @@ func SaveToolConfig(config ToolsConfig) error {
 
 	// The file carries bearer tokens, header values and OAuth tokens, so it is
 	// owner-only.
-	if err := atomicWrite(path, data, 0o600); err != nil {
+	if err := AtomicWrite(path, data, 0o600); err != nil {
 		return fmt.Errorf("store: write %s: %w", toolsFileName, err)
 	}
 	return nil

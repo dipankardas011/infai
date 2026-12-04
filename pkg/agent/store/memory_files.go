@@ -26,7 +26,6 @@ const (
 	edgesFileName    = "edges.jsonl"
 	usageFileName    = "usage.jsonl"
 	learningFileName = "learning.jsonl"
-	projectFileName  = "project.json"
 	briefFileName    = "BRIEF.md"
 	journalFileName  = "commit.json"
 )
@@ -173,6 +172,22 @@ func decodeEdges(data []byte) ([]Edge, error) {
 		edges = append(edges, e)
 	}
 	return edges, sc.Err()
+}
+
+// writeFileSynced replaces path's content and fsyncs it, for recovery restores.
+func writeFileSynced(path string, data []byte, mode os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	return err
 }
 
 // fsync, so a journaled rename never points at data still in the page cache.

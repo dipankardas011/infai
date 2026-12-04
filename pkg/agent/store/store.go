@@ -38,9 +38,9 @@ func EnsureDir(dir string) error {
 	return nil
 }
 
-// atomicWrite replaces path with data by writing a sibling temp file and
+// AtomicWrite replaces path with data by writing a sibling temp file and
 // renaming it over the target, so a failed write never leaves a partial file.
-func atomicWrite(path string, data []byte, mode os.FileMode) error {
+func AtomicWrite(path string, data []byte, mode os.FileMode) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".infai-*")
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
