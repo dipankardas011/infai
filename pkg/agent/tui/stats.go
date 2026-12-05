@@ -36,6 +36,10 @@ type sessionStats struct {
 	parent      *statsRelative
 	children    []statsRelative
 	relativeErr error
+	// projectName is empty until projects.json answers; projectErr is why it
+	// did not.
+	projectName string
+	projectErr  error
 }
 
 // statsRelative is another session named by the page: the kind of agent running
@@ -164,6 +168,17 @@ func statsNote(text string, width int, styles harnessStyles) string {
 	return ansi.Truncate("  "+styles.inactive.Render(text), width, "…")
 }
 
+func (s sessionStats) projectLabel(styles harnessStyles) string {
+	switch {
+	case s.projectName != "":
+		return s.projectName
+	case s.projectErr != nil:
+		return styles.inactive.Render("could not be named: " + singleLine(s.projectErr.Error()))
+	default:
+		return styles.inactive.Render("…")
+	}
+}
+
 // statsField renders one labelled fact of the identity block.
 func statsField(label, value string, width int, styles harnessStyles) string {
 	head := "  " + styles.inactive.Width(statsFieldLabel).Render(label) + " "
@@ -196,6 +211,8 @@ func (s sessionStats) identityLines(width int, styles harnessStyles) []string {
 		statsField("session", s.meta.ID.String(), width, styles),
 		statsField("model", model, width, styles),
 		statsField("directory", s.meta.Cwd, width, styles),
+		statsField("project", s.projectLabel(styles), width, styles),
+		statsField("project_id", s.meta.ProjectID.String(), width, styles),
 		statsField("created", humanTime(s.meta.CreatedAt), width, styles),
 		statsField("updated", humanTime(s.meta.UpdatedAt), width, styles),
 	}

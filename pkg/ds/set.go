@@ -31,6 +31,18 @@ func (s *Set[T]) Remove(element T) {
 	delete(s.elements, element)
 }
 
+// Clone returns an independent copy, for copy-on-write state.
+func (s *Set[T]) Clone() *Set[T] {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	out := NewSet[T]()
+	for element := range s.elements {
+		out.elements[element] = struct{}{}
+	}
+	return out
+}
+
 func (s *Set[T]) Exists(element T) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

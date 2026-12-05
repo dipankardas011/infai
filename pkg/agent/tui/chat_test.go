@@ -3241,6 +3241,9 @@ func (stubChatClient) RenameSession(context.Context, uuid.UUID, string) (*store.
 func (stubChatClient) ListSessions(context.Context) ([]contracts.SessionSummary, error) {
 	return nil, nil
 }
+func (stubChatClient) ListProjects(context.Context) ([]store.Project, error) {
+	return nil, nil
+}
 func (stubChatClient) ListAllProviderModels(context.Context) ([]glue.ListModelOutput, error) {
 	return nil, nil
 }

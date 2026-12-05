@@ -64,6 +64,10 @@ type chatModel struct {
 	client Client
 	styles harnessStyles
 
+	// newSession collects the new-session screens' answers until the model is
+	// chosen and the session is created.
+	newSession SessionCreateOptions
+
 	session           store.SessionMeta
 	parentName        string
 	parentAgentKind   contracts.AgentKind
@@ -102,7 +106,11 @@ type chatModel struct {
 	// drawn as a bare id rather than looking like it has no name.
 	relativeIdentities  map[uuid.UUID]contracts.SessionIdentity
 	relativeIdentityErr error
-	blocks              []block
+	// project is the session's project as projects.json last named it to the
+	// stats page; projectErr is why it could not be named.
+	project    store.Project
+	projectErr error
+	blocks     []block
 
 	width    int
 	height   int
@@ -440,6 +448,10 @@ func (m *chatModel) sessionStats() sessionStats {
 		mcpStatus:     m.mcpStatus,
 		checklist:     m.checklist,
 		relativeErr:   m.relativeIdentityErr,
+		projectErr:    m.projectErr,
+	}
+	if m.project.ID == m.session.ProjectID {
+		stats.projectName = m.project.Name
 	}
 	last := m.session.LastTurnMeta
 	switch {
@@ -778,6 +790,9 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.recordIdentities(msg.sessions)
 		}
 		return m, nil
+	case projectMsg:
+		m.project, m.projectErr = msg.project, msg.err
+		return m, nil
 	case sessionActionedMsg:
 		if msg.err != nil {
 			m.showNotice("Could not "+msg.action+" session", msg.err.Error(), false)
@@ -786,6 +801,13 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.applySessionAction(msg)
 		if msg.action == "delete" && m.modal != nil && m.modal.kind == modalSessions {
 			return m, listSessionsCmd(m.ctx, m.client)
+		}
+		return m, nil
+	case projectsListedMsg:
+		if msg.err != nil {
+			m.showNotice("Could not list projects", msg.err.Error(), false)
+		} else {
+			m.showNewSessionPage(msg.choices)
 		}
 		return m, nil
 	case providersListedMsg:
@@ -1029,7 +1051,7 @@ func (m *chatModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			body:  "What this session is, how full its context is, and where the last turn's tokens went.",
 			stats: m.sessionStats(),
 		}
-		return m, sessionIdentitiesCmd(m.ctx, m.client, m.statsRelativeIDs())
+		return m, tea.Batch(sessionIdentitiesCmd(m.ctx, m.client, m.statsRelativeIDs()), projectCmd(m.ctx, m.client, m.session.ProjectID))
 	}
 	if key == "esc" && m.modal == nil && m.relatedSessionSelection != uuid.Nil {
 		m.relatedSessionSelection = uuid.Nil
@@ -1607,6 +1629,9 @@ func (m *chatModel) handleModalKey(msg tea.KeyPressMsg) tea.Cmd {
 			return cmd
 		}
 	}
+	if m.modal.kind == modalNewSession {
+		return m.handleNewSessionKey(msg, key)
+	}
 	if m.modal.kind == modalElicit {
 		if cmd, handled := m.handleElicitKey(msg, key); handled {
 			return cmd
@@ -1699,8 +1724,7 @@ func (m *chatModel) activateModal(index int) tea.Cmd {
 	switch modal.kind {
 	case modalSessions:
 		if option.session == uuid.Nil {
-			m.modal = loadingModal("Loading models", "the model providers and the models they offer")
-			return listProvidersCmd(m.ctx, m.client, false)
+			return m.startNewSession()
 		}
 		if option.session == m.session.ID {
 			return m.resumeSessionFromList()
@@ -1712,7 +1736,9 @@ func (m *chatModel) activateModal(index int) tea.Cmd {
 		if modal.switching {
 			return setModelCmd(m.ctx, m.client, option.provider, option.model)
 		}
-		return createSessionCmd(m.ctx, m.client, option.provider, option.model)
+		opts := m.newSession
+		opts.Provider, opts.Model = option.provider, option.model
+		return createSessionCmd(m.ctx, m.client, opts)
 	case modalCommands:
 		m.modal = nil
 	case modalTimeline:
@@ -2435,8 +2461,7 @@ func (m *chatModel) runCommand(command string) tea.Cmd {
 		m.openSessionList()
 		return listSessionsCmd(m.ctx, m.client)
 	case "/new":
-		m.modal = loadingModal("Loading models", "the model providers and the models they offer")
-		return listProvidersCmd(m.ctx, m.client, false)
+		return m.startNewSession()
 	case "/compact":
 		if m.session.AgentKind == contracts.SidecarLoopAgent {
 			m.showNotice("Sidecar is read-only", "Manual compaction is unavailable for sidecar sessions.", false)
@@ -5083,6 +5108,22 @@ func sessionIdentitiesCmd(ctx context.Context, client Client, ids []uuid.UUID) t
 	}
 }
 
+type projectMsg struct {
+	project store.Project
+	err     error
+}
+
+// projectCmd names the session's project for the stats page.
+func projectCmd(ctx context.Context, client Client, id uuid.UUID) tea.Cmd {
+	return func() tea.Msg {
+		projects, err := client.ListProjects(ctx)
+		if i := slices.IndexFunc(projects, func(p store.Project) bool { return p.ID == id }); i >= 0 {
+			return projectMsg{project: projects[i]}
+		}
+		return projectMsg{err: err}
+	}
+}
+
 // sessionActionedMsg reports the outcome of a close or a delete, named so the
 // screen can say which one failed.
 type sessionActionedMsg struct {
@@ -5124,10 +5165,10 @@ func listProvidersCmd(ctx context.Context, client Client, switching bool) tea.Cm
 	}
 }
 
-func createSessionCmd(ctx context.Context, client Client, provider, model string) tea.Cmd {
+func createSessionCmd(ctx context.Context, client Client, opts SessionCreateOptions) tea.Cmd {
 	return func() tea.Msg {
-		cwd, _ := os.Getwd()
-		meta, err := client.CreateSession(ctx, SessionCreateOptions{Provider: provider, Model: model, Cwd: cwd})
+		opts.Cwd, _ = os.Getwd()
+		meta, err := client.CreateSession(ctx, opts)
 		return sessionCreatedMsg{output: meta, err: err}
 	}
 }

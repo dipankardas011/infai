@@ -54,9 +54,12 @@ type ApprovalUpdate struct {
 
 // SessionCreateOptions describes a new session for the server.
 type SessionCreateOptions struct {
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	Cwd      string `json:"cwd"`
+	Provider       string    `json:"provider"`
+	Model          string    `json:"model"`
+	Cwd            string    `json:"cwd"`
+	Name           string    `json:"name"`
+	ProjectID      uuid.UUID `json:"project_id,omitzero"`
+	NewProjectName *string   `json:"new_project_name,omitempty"`
 }
 
 // Client is the CLI's view of the engine. RemoteClient is the HTTP transport
@@ -78,6 +81,7 @@ type Client interface {
 	CloseSession(ctx context.Context, id uuid.UUID) error
 	RenameSession(ctx context.Context, id uuid.UUID, name string) (*store.SessionMeta, error)
 	ListSessions(ctx context.Context) ([]contracts.SessionSummary, error)
+	ListProjects(ctx context.Context) ([]store.Project, error)
 	ListAllProviderModels(ctx context.Context) ([]glue.ListModelOutput, error)
 	SetSessionModel(ctx context.Context, provider, model string) (*glue.SessionOutput, error)
 	SetSessionPolicy(ctx context.Context, policy string) (*glue.SessionOutput, error)
@@ -334,22 +338,21 @@ func renderHistory(out io.Writer, records []store.Record) {
 	}
 }
 
-// ensureSession has the user pick a provider and model, creates the session on
-// the server and wires it into the client. It is the lazy path used on the
-// first real message and by /new, so the REPL works before any model is
-// configured.
 func ensureSession(ctx context.Context, c Client, out io.Writer, scan *bufio.Scanner, opts RunOptions) (*glue.SessionOutput, error) {
-	provider, model, err := chooseModel(ctx, c, out, scan)
-	if err != nil {
+	var create SessionCreateOptions
+	var err error
+	if create.Name, err = promptSessionName(out, scan); err != nil {
+		return nil, err
+	}
+	if err := promptProject(ctx, c, out, scan, &create); err != nil {
+		return nil, err
+	}
+	if create.Provider, create.Model, err = chooseModel(ctx, c, out, scan); err != nil {
 		return nil, err
 	}
 
-	cwd, _ := os.Getwd()
-	meta, err := c.CreateSession(ctx, SessionCreateOptions{
-		Provider: provider,
-		Model:    model,
-		Cwd:      cwd,
-	})
+	create.Cwd, _ = os.Getwd()
+	meta, err := c.CreateSession(ctx, create)
 	if err != nil {
 		return nil, err
 	}

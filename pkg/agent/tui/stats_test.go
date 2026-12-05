@@ -273,8 +273,15 @@ func TestStatsPageAsksTheEngineWhoItsRelativesAre(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("ctrl+d did not ask the engine who the session's relatives are")
 	}
-	if msg, ok := cmd().(sessionIdentitiesMsg); !ok {
-		t.Fatalf("the identity request answered %T, want a sessionIdentitiesMsg", msg)
+	var msg sessionIdentitiesMsg
+	var ok bool
+	for _, c := range cmd().(tea.BatchMsg) {
+		if msg, ok = c().(sessionIdentitiesMsg); ok {
+			break
+		}
+	}
+	if !ok {
+		t.Fatal("ctrl+d sent no identity request")
 	} else if len(msg.sessions) != 1 || msg.sessions[0].Name != "Orchestrator" {
 		t.Fatalf("the identity request answered %+v, want the name the engine gave", msg.sessions)
 	}
