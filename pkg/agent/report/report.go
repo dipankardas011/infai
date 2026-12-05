@@ -891,7 +891,7 @@ func metaRows(session SessionTimeline) []kv {
 	rows := []kv{
 		{"session id", meta.ID.String()}, {"name", meta.Name}, {"agent kind", string(meta.AgentKind)},
 		{"provider / model", meta.Provider + " / " + meta.Model}, {"cwd", meta.Cwd},
-		{"project", session.ProjectName}, {"project id", meta.ProjectID.String()},
+		{"project", session.ProjectName}, {"project_id", meta.ProjectID.String()},
 		{"created", formatTime(meta.CreatedAt)}, {"updated", formatTime(meta.UpdatedAt)}, {"head event", head.String()},
 	}
 	if meta.ParentID != uuid.Nil {

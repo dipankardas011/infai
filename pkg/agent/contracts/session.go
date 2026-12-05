@@ -9,6 +9,8 @@ import (
 	"github.com/google/uuid"
 )
 
+const MaxNameLength = 70
+
 type SessionStatus string
 
 const (

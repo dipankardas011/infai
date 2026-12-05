@@ -23,8 +23,6 @@ import (
 
 const sessionNameHint = "You can rename it later; a name helps you organise your sessions."
 
-const nameCharLimit = 70
-
 const (
 	nameField = iota
 	projectField
@@ -108,7 +106,7 @@ func (m *chatModel) startNewSession() tea.Cmd {
 
 func nameInput(value string) textarea.Model {
 	input := promptArgInput("", "")
-	input.CharLimit = nameCharLimit
+	input.CharLimit = contracts.MaxNameLength
 	input.SetValue(value)
 	return input
 }
@@ -219,7 +217,7 @@ func renderNewSessionPage(m *modalModel, width, height int, styles harnessStyles
 			styles.screenBody.Width(contentWidth).Render("Name the session and choose its project, then pick a model."))
 
 	hint := func(text string, field promptField) string {
-		count := fmt.Sprintf("%d/%d", utf8.RuneCountInString(field.input.Value()), nameCharLimit)
+		count := fmt.Sprintf("%d/%d", utf8.RuneCountInString(field.input.Value()), contracts.MaxNameLength)
 		return styles.inactive.Render(ansi.Truncate("  "+text+"  "+count, contentWidth, "…"))
 	}
 	nameBlank := m.fieldValue(nameField) == ""
@@ -313,8 +311,8 @@ func checkName(what, name string) error {
 	switch {
 	case name == "":
 		return fmt.Errorf("a %s is required", what)
-	case utf8.RuneCountInString(name) > nameCharLimit:
-		return fmt.Errorf("a %s is at most %d characters", what, nameCharLimit)
+	case utf8.RuneCountInString(name) > contracts.MaxNameLength:
+		return fmt.Errorf("a %s is at most %d characters", what, contracts.MaxNameLength)
 	}
 	return nil
 }

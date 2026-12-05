@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dipankardas011/infai/pkg/agent/auditor"
 	"github.com/dipankardas011/infai/pkg/agent/browser"
@@ -407,8 +408,8 @@ func (e *InfaiAgentEngine) CreateSession(ctx context.Context, opts CreateSession
 	if opts.Model == "" {
 		return nil, errors.New("engine: model is required")
 	}
-	if strings.TrimSpace(opts.Name) == "" {
-		return nil, errors.New("engine: session name is required")
+	if err := checkName("session name", strings.TrimSpace(opts.Name)); err != nil {
+		return nil, err
 	}
 
 	if opts.AgentKind == "" {
@@ -513,8 +514,8 @@ func (e *InfaiAgentEngine) resolveProject(opts CreateSessionOptions) (uuid.UUID,
 	}
 	if opts.NewProjectName != nil {
 		name := strings.TrimSpace(*opts.NewProjectName)
-		if name == "" {
-			return uuid.Nil, errors.New("engine: new project name is empty")
+		if err := checkName("project name", name); err != nil {
+			return uuid.Nil, err
 		}
 		return e.createProject(name)
 	}
@@ -527,6 +528,16 @@ func (e *InfaiAgentEngine) resolveProject(opts CreateSessionOptions) (uuid.UUID,
 		return uuid.Nil, fmt.Errorf("engine: project %s not found", opts.ProjectID)
 	}
 	return opts.ProjectID, nil
+}
+
+func checkName(what, name string) error {
+	switch {
+	case name == "":
+		return fmt.Errorf("engine: %s is required", what)
+	case utf8.RuneCountInString(name) > contracts.MaxNameLength:
+		return fmt.Errorf("engine: %s is longer than %d characters", what, contracts.MaxNameLength)
+	}
+	return nil
 }
 
 // ErrProjectNameTaken: project names are unique, compared case-insensitively.
@@ -560,6 +571,9 @@ func (e *InfaiAgentEngine) RenameProject(id uuid.UUID, name string) error {
 		return fmt.Errorf("%w: %s", store.ErrProjectNotFound, id)
 	}
 	name = strings.TrimSpace(name)
+	if err := checkName("project name", name); err != nil {
+		return err
+	}
 	if slices.ContainsFunc(e.projects.Projects(), func(p store.Project) bool { return id != p.ID && strings.EqualFold(p.Name, name) }) {
 		return fmt.Errorf("%w: %q", ErrProjectNameTaken, name)
 	}
@@ -978,8 +992,8 @@ func (e *InfaiAgentEngine) deleteSession(id uuid.UUID) error {
 // currently loaded or not. It returns the updated metadata.
 func (e *InfaiAgentEngine) RenameSession(id uuid.UUID, name string) (*store.SessionMeta, error) {
 	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, errors.New("engine: session name is required")
+	if err := checkName("session name", name); err != nil {
+		return nil, err
 	}
 	e.mu.Lock()
 	sess, ok := e.activeSessionAgents[id]

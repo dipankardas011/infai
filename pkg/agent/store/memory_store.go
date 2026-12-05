@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"os"
 	"path/filepath"
@@ -122,6 +123,17 @@ func (st *MemoryState) LinksFrom(id uuid.UUID) []Edge {
 
 func (st *MemoryState) LinksTo(id uuid.UUID) []Edge {
 	return slices.Clone(st.linksTo[id])
+}
+
+// Memories yields every memory, without its body, in no particular order.
+func (st *MemoryState) Memories() iter.Seq[Memory] {
+	return func(yield func(Memory) bool) {
+		for _, m := range st.memories {
+			if !yield(cloneMemory(m)) {
+				return
+			}
+		}
+	}
 }
 
 // MemoryStore is the single writer of the memory folder.
