@@ -34,6 +34,7 @@
 {{if .Unresolved}}<div class="dim">payload unavailable — showing the stored preview only</div>{{end}}
 {{if .Reasoning}}<div class="markdown thinking">{{.Reasoning}}</div>{{end}}
 {{if and .Text (not .Result)}}<div class="markdown">{{.Text}}</div>{{end}}
+{{with .MemoryRecall}}<div class="dim">memory recall · added by the harness</div><ul class="tool-output">{{range .Memories}}<li><b>{{.Title}}</b> <span class="dim">{{.Scope}}{{with .Matched}} · matched {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}{{end}}</span><br>{{.Description}}<br><span class="dim">when</span> {{.Condition}}{{with .Exception}}<br><span class="dim">except</span> {{.}}{{end}}</li>{{end}}{{if .More}}<li class="dim">+{{.More}} more matched</li>{{end}}</ul>{{end}}
 {{if .Summary}}<div class="markdown">{{.Summary}}</div>{{end}}
 {{with .Eval}}
 <div class="eval {{if .Passed}}pass{{else}}fail{{end}}">

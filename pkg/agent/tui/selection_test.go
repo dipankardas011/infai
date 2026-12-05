@@ -646,7 +646,7 @@ func TestBlockIndentMatchesWhatEachRoleRenders(t *testing.T) {
 		if lines < 2 {
 			t.Fatalf("role %q did not wrap to a second line", entry.role)
 		}
-		second := strings.Split(content, "\n")[1]
+		second := xansi.Strip(strings.Split(content, "\n")[1])
 		got, want := len(second)-len(strings.TrimLeft(second, " ")), m.blockIndent(&m.blocks[0])
 		if got != want {
 			t.Fatalf("role %q indents its second line by %d, blockIndent says %d: %q", entry.role, got, want, second)

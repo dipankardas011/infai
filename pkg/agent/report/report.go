@@ -93,6 +93,7 @@ type eventView struct {
 	ForkPoint             bool
 	ChildCount            int
 	Text, Reasoning       template.HTML
+	MemoryRecall          *contracts.MemoryRecall
 	ToolCalls             []toolCallView
 	ToolCallID, CallLink  string
 	Status                string
@@ -703,6 +704,7 @@ func buildEvent(sessionIndex, index int, event store.Event, toolNames, toolAncho
 			}
 		} else {
 			view.Text, view.Reasoning = markdownHTML(message.Text()), markdownHTML(message.ReasoningContent)
+			view.MemoryRecall = message.MemoryRecall
 		}
 		for i, call := range message.ToolCalls {
 			view.ToolCalls = append(view.ToolCalls, buildToolCall(sessionIndex, event.ID, i, call, p.results[call.ID]))

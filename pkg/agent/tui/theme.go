@@ -34,6 +34,10 @@ var everforest = struct {
 	// bg_yellow, the palette's own surface for a highlighted region.
 	AttentionBg color.Color
 
+	// UserBg is the band under the human's own messages: between Surface and
+	// SurfaceAlt, lighter than the chat yet apart from inline code's Surface.
+	UserBg color.Color
+
 	// SelectionBg is the band a list cursor sits on. It is the green-tinted
 	// tone of the diff-insert surface, one step above SurfaceAlt, so a chosen
 	// row reads as chosen without a border to carry it.
@@ -42,6 +46,7 @@ var everforest = struct {
 	Background: lipgloss.Color("#272e33"),
 	Surface:    lipgloss.Color("#2e383c"),
 	SurfaceAlt: lipgloss.Color("#374145"),
+	UserBg:     lipgloss.Color("#323c41"),
 	Text:       lipgloss.Color("#d3c6aa"),
 	Muted:      lipgloss.Color("#859289"),
 	Faint:      lipgloss.Color("#7a8478"), // Everforest grey0, the terminal's bright black
@@ -101,6 +106,11 @@ type harnessStyles struct {
 	hitlMuted        lipgloss.Style
 	sessionName      lipgloss.Style
 	muted            lipgloss.Style
+	recallTitle      lipgloss.Style
+	recallMeta       lipgloss.Style
+	recallWarn       lipgloss.Style
+	recallWhy        lipgloss.Style
+	recallIcon       lipgloss.Style
 	userMarker       lipgloss.Style
 	assistant        lipgloss.Style
 	imageBadge       lipgloss.Style
@@ -197,6 +207,11 @@ func newHarnessStyles() harnessStyles {
 		// hue, so every colour on the session row is left to mean kind or status.
 		sessionName: lipgloss.NewStyle().Foreground(everforest.Text).Bold(true),
 		muted:       lipgloss.NewStyle().Foreground(everforest.Muted),
+		recallTitle: lipgloss.NewStyle().Foreground(everforest.Text).Bold(true),
+		recallMeta:  lipgloss.NewStyle().Foreground(everforest.Aqua),
+		recallWarn:  lipgloss.NewStyle().Foreground(everforest.Orange).Bold(true),
+		recallWhy:   lipgloss.NewStyle().Foreground(everforest.Yellow).Bold(true),
+		recallIcon:  lipgloss.NewStyle().Foreground(everforest.Purple),
 		userMarker:  lipgloss.NewStyle().Foreground(everforest.Blue).Bold(true),
 		assistant:   lipgloss.NewStyle().Foreground(everforest.Text),
 		imageBadge:  lipgloss.NewStyle().Background(everforest.Green).Foreground(everforest.Background).Bold(true),

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
 	harnessErr "github.com/dipankardas011/infai/pkg/agent/errors"
 	"github.com/dipankardas011/infai/pkg/agent/glue"
+	"github.com/dipankardas011/infai/pkg/agent/memory"
 	"github.com/dipankardas011/infai/pkg/agent/models"
 	"github.com/dipankardas011/infai/pkg/agent/patches"
 	"github.com/dipankardas011/infai/pkg/agent/report"
@@ -42,6 +44,7 @@ type InfaiAgentEngine struct {
 	providers     contracts.LLMProviders
 	sessionStore  *store.SessionStore
 	memoryStore   *store.MemoryStore
+	memoryIndex   atomic.Pointer[memory.Index]
 	projects      *store.ProjectRegistry
 
 	policyMu     sync.RWMutex
@@ -119,6 +122,8 @@ func NewInfaiAgentEngine(parent context.Context, bgLogger *slog.Logger, cfg *con
 		engineCfg:           cfg,
 		browserToken:        browserToken,
 	}
+
+	engine.rebuildMemoryIndex()
 
 	if browserToken != "" {
 		engine.browser = browser.NewBridge(bgLogger.WithGroup("browser"), browserToken)
@@ -768,12 +773,16 @@ func (e *InfaiAgentEngine) Chat(ctx context.Context, id uuid.UUID, input contrac
 		}
 	}
 
-	if err := sess.EnqueueUserMessage(ctx, input); err != nil {
+	meta := sess.Meta()
+	recall := e.recallFor(ctx, id, meta.ProjectID, input.Text)
+	if err := sess.EnqueueUserMessage(ctx, input, recall); err != nil {
 		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-			meta := sess.Meta()
 			e.bgLogger.ErrorContext(ctx, "session chat enqueue failed", "session_id", id, "provider", meta.Provider, "model", meta.Model, "error", err)
 		}
 		return err
+	}
+	if recall != nil {
+		go e.recordMemoryInjectedForStats(id, meta.ProjectID, recall)
 	}
 	return nil
 }

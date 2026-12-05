@@ -316,6 +316,7 @@ func renderHistory(out io.Writer, records []store.Record) {
 		switch m.Role {
 		case "user":
 			cUser.Fprintf(out, "▶ %s\n", m.Text())
+			printMemoryRecall(out, m.MemoryRecall)
 			fmt.Fprintln(out)
 		case "assistant":
 			if m.ReasoningContent != "" {

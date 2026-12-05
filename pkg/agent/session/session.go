@@ -531,7 +531,9 @@ func (s *InfaiAgentSession) Rename(name string) error {
 	return s.store.SaveMeta(meta)
 }
 
-func (s *InfaiAgentSession) EnqueueUserMessage(ctx context.Context, input contracts.UserInput) error {
+// EnqueueUserMessage sends a human message; recall, when set, is what the
+// harness recalled for it and never comes from the client.
+func (s *InfaiAgentSession) EnqueueUserMessage(ctx context.Context, input contracts.UserInput, recall *contracts.MemoryRecall) error {
 	if input.Empty() {
 		return fmt.Errorf("%w: message is required", harnessErr.ErrInvalidInput)
 	}
@@ -600,7 +602,9 @@ func (s *InfaiAgentSession) EnqueueUserMessage(ctx context.Context, input contra
 		input.Text = s.expandResourceReferences(ctx, input.Text)
 	}
 
-	if err := s.agentMailbox.SendMessage(ctx, contracts.NewUserMessageWithInput(input)); err != nil {
+	message := contracts.NewUserMessageWithInput(input)
+	message.MemoryRecall = recall
+	if err := s.agentMailbox.SendMessage(ctx, message); err != nil {
 		return err
 	}
 	return nil

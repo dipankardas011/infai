@@ -44,6 +44,7 @@ import (
 type block struct {
 	role          string
 	text          string
+	recall        *contracts.MemoryRecall
 	imageCount    int
 	artifactCount int
 	artifacts     []contracts.Artifact
@@ -2143,7 +2144,7 @@ func (m *chatModel) applySessionEvent(event contracts.EventStream) tea.Cmd {
 		if event.Attachments != nil {
 			images = event.Attachments.ImageCount
 		}
-		m.blocks = append(m.blocks, block{role: "user", text: content, imageCount: images})
+		m.blocks = append(m.blocks, block{role: "user", text: content, recall: event.MemoryRecall, imageCount: images})
 	case contracts.EventArtifact:
 		m.attachArtifacts(event.Artifacts)
 	case contracts.EventToolCall:
@@ -3567,6 +3568,10 @@ func (m *chatModel) renderBlock(entry *block, width int, streaming bool) string 
 		if badges := m.renderImageBadges(entry.imageCount, "Image", m.styles.imageBadge); badges != "" {
 			content += "\n" + strings.Repeat(" ", lipgloss.Width("●")+1) + badges
 		}
+		if recall := m.renderMemoryRecall(entry.recall, width); recall != "" {
+			content += "\n" + recall
+		}
+		content = tintBlock(content, width, everforest.UserBg)
 	case "assistant":
 		text := entry.text
 		if !streaming {
@@ -5264,7 +5269,7 @@ func blocksFromRecords(records []store.Record) []block {
 				if strings.HasPrefix(message.Text(), contracts.AcceptanceScriptPrefix+"failure] ") {
 					continue
 				}
-				blocks = append(blocks, block{role: "user", text: message.Text(), imageCount: len(message.Images)})
+				blocks = append(blocks, block{role: "user", text: message.Text(), recall: message.MemoryRecall, imageCount: len(message.Images)})
 			case "assistant":
 				if message.ReasoningContent != "" {
 					blocks = append(blocks, block{role: "thinking", text: message.ReasoningContent})
