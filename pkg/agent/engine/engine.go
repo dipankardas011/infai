@@ -59,16 +59,25 @@ type InfaiAgentEngine struct {
 }
 
 func NewInfaiAgentEngine(parent context.Context, bgLogger *slog.Logger, cfg *config.AgentEngineConfig) (*InfaiAgentEngine, error) {
+	harnessRoot, err := store.Root()
+	if err != nil {
+		return nil, err
+	}
+
+	applied, err := patches.Apply(harnessRoot)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, p := range applied {
+		bgLogger.Info("applied patch", "version", p.Version, "name", p.Name)
+	}
+
 	sessionStore, err := store.OpenSessionStore()
 	if err != nil {
 		return nil, err
 	}
 	memoryRoot, err := store.MemoryRoot()
-	if err != nil {
-		return nil, err
-	}
-
-	harnessRoot, err := store.Root()
 	if err != nil {
 		return nil, err
 	}
@@ -81,14 +90,6 @@ func NewInfaiAgentEngine(parent context.Context, bgLogger *slog.Logger, cfg *con
 	memoryStore, err := store.OpenMemoryStore(memoryRoot)
 	if err != nil {
 		return nil, err
-	}
-
-	applied, err := patches.Apply(harnessRoot, patches.Env{Sessions: sessionStore, Projects: projects})
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range applied {
-		bgLogger.Info("applied patch", "version", p.Version, "name", p.Name)
 	}
 
 	storeRoot, rootErr := store.Root()

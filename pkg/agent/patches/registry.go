@@ -1,8 +1,3 @@
-// Package patches migrates the agent harness's on-disk data. Each patch runs
-// once per installation, in version order, when the engine starts; applied
-// versions are recorded in patches.json under the harness root. A patch must
-// be safe to run twice: a crash between applying it and recording it re-runs
-// it. Versions are sequence numbers, not releases: dev builds have no version.
 package patches
 
 import (
@@ -17,15 +12,12 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/store"
 )
 
-type Env struct {
-	Sessions *store.SessionStore
-	Projects *store.ProjectRegistry
-}
-
+// Patch and this signature are frozen too: the patch files compiled into a
+// release are bound to them.
 type Patch struct {
 	Version int
 	Name    string
-	Apply   func(Env) error
+	Apply   func(root string) error
 }
 
 // Append only: a released version is never renumbered or reused.
@@ -48,7 +40,7 @@ type stateFile struct {
 
 // Apply runs every patch not yet recorded under root and returns the ones it
 // ran. It stops at the first failure, leaving that patch unrecorded.
-func Apply(root string, env Env) ([]Patch, error) {
+func Apply(root string) ([]Patch, error) {
 	path := filepath.Join(root, stateFileName)
 	state, err := readState(path)
 	if err != nil {
@@ -64,7 +56,7 @@ func Apply(root string, env Env) ([]Patch, error) {
 		if done[p.Version] {
 			continue
 		}
-		if err := p.Apply(env); err != nil {
+		if err := p.Apply(root); err != nil {
 			return ran, fmt.Errorf("patch %d (%s): %w", p.Version, p.Name, err)
 		}
 		state.Applied = append(state.Applied, appliedPatch{Version: p.Version, Name: p.Name, AppliedBy: config.Version(), At: time.Now().UTC()})
