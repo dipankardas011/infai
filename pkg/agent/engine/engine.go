@@ -1144,6 +1144,7 @@ func (e *InfaiAgentEngine) GetReport(id uuid.UUID) ([]byte, error) {
 		if err != nil {
 			return err
 		}
+		snapshot.ProjectName = e.projects.Name(snapshot.Meta.ProjectID)
 		sessions = append(sessions, snapshot)
 		for _, childID := range snapshot.Meta.Offsprings {
 			if err := collect(childID); err != nil {

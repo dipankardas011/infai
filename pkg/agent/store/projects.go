@@ -59,6 +59,12 @@ func (r *ProjectRegistry) Exists(id uuid.UUID) bool {
 	return ok
 }
 
+func (r *ProjectRegistry) Name(id uuid.UUID) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.names[id]
+}
+
 // Projects is unordered.
 func (r *ProjectRegistry) Projects() []Project {
 	r.mu.RLock()

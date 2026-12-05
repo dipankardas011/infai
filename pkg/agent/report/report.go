@@ -23,9 +23,10 @@ import (
 
 // SessionTimeline is one session's complete exportable history.
 type SessionTimeline struct {
-	Meta   store.SessionMeta
-	Events []store.Event
-	Head   uuid.UUID
+	Meta        store.SessionMeta
+	ProjectName string
+	Events      []store.Event
+	Head        uuid.UUID
 }
 
 type kv struct{ Key, Value string }
@@ -332,7 +333,7 @@ func renderSession(index int, session SessionTimeline) sessionView {
 		Kind:          kind,
 		Icon:          map[bool]string{true: "◉", false: "◇"}[index == 0],
 		Root:          index == 0,
-		Meta:          metaRows(session.Meta, session.Head),
+		Meta:          metaRows(session),
 		Counts:        countRows,
 		UsageProgress: usageOf(session.Meta.LastTurnMeta),
 		TaskChecklist: lastTaskChecklist(events),
@@ -885,10 +886,12 @@ func cappedPercent(value, total uint64) float64 {
 	return percent
 }
 
-func metaRows(meta store.SessionMeta, head uuid.UUID) []kv {
+func metaRows(session SessionTimeline) []kv {
+	meta, head := session.Meta, session.Head
 	rows := []kv{
 		{"session id", meta.ID.String()}, {"name", meta.Name}, {"agent kind", string(meta.AgentKind)},
 		{"provider / model", meta.Provider + " / " + meta.Model}, {"cwd", meta.Cwd},
+		{"project", session.ProjectName}, {"project id", meta.ProjectID.String()},
 		{"created", formatTime(meta.CreatedAt)}, {"updated", formatTime(meta.UpdatedAt)}, {"head event", head.String()},
 	}
 	if meta.ParentID != uuid.Nil {

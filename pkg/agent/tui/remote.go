@@ -594,6 +594,26 @@ func (c *RemoteClient) RenameSession(ctx context.Context, id uuid.UUID, name str
 	return &meta, nil
 }
 
+func (c *RemoteClient) ListProjects(ctx context.Context) ([]store.Project, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v1/projects", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, readAPIError(resp)
+	}
+	var out []store.Project
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *RemoteClient) ListSessions(ctx context.Context) ([]contracts.SessionSummary, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v1/sessions", nil)
 	if err != nil {

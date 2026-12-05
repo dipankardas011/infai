@@ -23,6 +23,9 @@ const (
 	modalPromptArgs
 	modalElicit
 	modalStats
+	// modalNewSession names a new session and picks its project on one page;
+	// modalModels follows it.
+	modalNewSession
 )
 
 // elicitFieldKind is how an elicitation row's value is typed and validated. It
@@ -50,6 +53,8 @@ type modalOption struct {
 	model      string
 	session    uuid.UUID
 	event      *TimelineEvent
+	// project is the project row's id; uuid.Nil on the new-project row.
+	project uuid.UUID
 	// detailParts is the identifying fields of a session row, most important
 	// first, so a narrow list can drop the ones that fit worst.
 	detailParts []string
@@ -125,6 +130,8 @@ type modalModel struct {
 	// pendingDelete is the session a first "d" armed for deletion. The second
 	// "d" deletes it; anything else drops the arm.
 	pendingDelete uuid.UUID
+	// quitArmed is the new-session page asking whether to drop what was typed.
+	quitArmed bool
 	// sessionQuery and sessionSearching are the session workspace's search: the
 	// name typed so far, and whether the search bar owns the keyboard. The query
 	// narrows the list, so it is also what the bar shows.
@@ -349,6 +356,9 @@ func renderSelectionScreen(m *modalModel, width, height int, styles harnessStyle
 	}
 	if m.kind == modalPromptArgs {
 		return renderPromptArgsPanel(m, width, height, styles)
+	}
+	if m.kind == modalNewSession {
+		return renderNewSessionPage(m, width, height, styles)
 	}
 	if m.kind == modalElicit {
 		return renderElicitPanel(m, width, height, styles)
