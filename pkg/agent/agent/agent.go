@@ -242,6 +242,7 @@ func (a *Agent) StartLoop(ctx context.Context, activeTimeline []contracts.ChatMe
 					Timestamp:       time.Now().UTC(),
 					ClientMessageID: message.ClientMessageID,
 					Content:         &text,
+					MemoryRecall:    message.MemoryRecall,
 				}
 				if images := len(message.Images); images > 0 {
 					echo.Attachments = &contracts.EventAttachments{ImageCount: images}

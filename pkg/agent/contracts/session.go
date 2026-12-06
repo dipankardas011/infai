@@ -9,6 +9,8 @@ import (
 	"github.com/google/uuid"
 )
 
+const MaxNameLength = 70
+
 type SessionStatus string
 
 const (
@@ -32,6 +34,7 @@ type SessionSummary struct {
 	Provider  string        `json:"provider"`
 	Model     string        `json:"model"`
 	Cwd       string        `json:"cwd,omitempty"`
+	ProjectID uuid.UUID     `json:"project_id,omitzero"`
 	CreatedAt time.Time     `json:"created_at"`
 	UpdatedAt time.Time     `json:"updated_at"`
 	Active    bool          `json:"active"`

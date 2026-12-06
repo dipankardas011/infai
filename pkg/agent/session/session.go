@@ -112,12 +112,14 @@ func NewSession(
 	LimitAgentMaxTurns *uint64,
 	chosenModel contracts.ProvisionedModel,
 	cwd string,
+	projectID uuid.UUID,
 	ss *store.SessionStore,
 	aeComms *comms.ISACChannel,
 	sessionAgentKind contracts.AgentKind,
 	mcpServers map[string]contracts.MCPServerConfig,
 	hitlPolicy *auditor.HITLPolicy,
 	browserSession *browser.Session,
+	memoryContext prompts.MemoryContext,
 ) (*InfaiAgentSession, error) {
 	model, err := models.ProvisionModelClient(chosenModel, cwd, id)
 	if err != nil {
@@ -155,6 +157,7 @@ func NewSession(
 		Provider:       model.GetModelSpecs().ProviderName(),
 		Model:          model.GetModelSpecs().Model().Id,
 		Cwd:            cwd,
+		ProjectID:      projectID,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 		AgentKind:      sessionAgentKind,
@@ -169,7 +172,7 @@ func NewSession(
 		return nil, err
 	}
 
-	sess, err := newRuntimeSession(engineCtx, l, model, meta, nil, timeline, ss, agentMailbox, aeComms, evalFunc, mcpServers, hitlPolicy, browserSession)
+	sess, err := newRuntimeSession(engineCtx, l, model, meta, nil, timeline, ss, agentMailbox, aeComms, evalFunc, mcpServers, hitlPolicy, browserSession, memoryContext)
 	if err != nil {
 		_ = timeline.Close()
 		return nil, err
@@ -189,6 +192,7 @@ func NewResumedSession(
 	mcpServers map[string]contracts.MCPServerConfig,
 	hitlPolicy *auditor.HITLPolicy,
 	browserSession *browser.Session,
+	memoryContext prompts.MemoryContext,
 ) (*InfaiAgentSession, error) {
 	var provisionOpts []models.ProvisionOption
 	if meta.ClaudeCLIMeta != nil {
@@ -213,7 +217,7 @@ func NewResumedSession(
 		}
 	}
 
-	return newRuntimeSession(engineCtx, l, model, meta, history, timeline, sessionStore, agentMailbox, aeComms, evalFunc, mcpServers, hitlPolicy, browserSession)
+	return newRuntimeSession(engineCtx, l, model, meta, history, timeline, sessionStore, agentMailbox, aeComms, evalFunc, mcpServers, hitlPolicy, browserSession, memoryContext)
 }
 
 func newRuntimeSession(
@@ -230,6 +234,7 @@ func newRuntimeSession(
 	mcpServers map[string]contracts.MCPServerConfig,
 	hitlPolicy *auditor.HITLPolicy,
 	browserSession *browser.Session,
+	memoryContext prompts.MemoryContext,
 ) (*InfaiAgentSession, error) {
 	if engineCtx == nil {
 		return nil, errors.New("session: engine context is required")
@@ -299,7 +304,7 @@ func newRuntimeSession(
 		return nil, err
 	}
 
-	systemPrompt, err := prompts.GetBasicSystemPrompt(s.availableTools, s.availableSkills, s.meta.Cwd)
+	systemPrompt, err := prompts.GetBasicSystemPrompt(s.availableTools, s.availableSkills, s.meta.Cwd, memoryContext)
 	if err != nil {
 		cancel(err)
 		return nil, err
@@ -529,7 +534,9 @@ func (s *InfaiAgentSession) Rename(name string) error {
 	return s.store.SaveMeta(meta)
 }
 
-func (s *InfaiAgentSession) EnqueueUserMessage(ctx context.Context, input contracts.UserInput) error {
+// EnqueueUserMessage sends a human message; recall, when set, is what the
+// harness recalled for it and never comes from the client.
+func (s *InfaiAgentSession) EnqueueUserMessage(ctx context.Context, input contracts.UserInput, recall *contracts.MemoryRecall) error {
 	if input.Empty() {
 		return fmt.Errorf("%w: message is required", harnessErr.ErrInvalidInput)
 	}
@@ -598,7 +605,9 @@ func (s *InfaiAgentSession) EnqueueUserMessage(ctx context.Context, input contra
 		input.Text = s.expandResourceReferences(ctx, input.Text)
 	}
 
-	if err := s.agentMailbox.SendMessage(ctx, contracts.NewUserMessageWithInput(input)); err != nil {
+	message := contracts.NewUserMessageWithInput(input)
+	message.MemoryRecall = recall
+	if err := s.agentMailbox.SendMessage(ctx, message); err != nil {
 		return err
 	}
 	return nil

@@ -374,7 +374,7 @@ func TestManualCompactionRejectsChatAndReplacesHistory(t *testing.T) {
 		t.Fatal("compaction summarizer did not start")
 	}
 	waitForSessionStatus(t, s, contracts.SessionCompacting)
-	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "too soon"}); err == nil || !strings.Contains(err.Error(), "compacting") {
+	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "too soon"}, nil); err == nil || !strings.Contains(err.Error(), "compacting") {
 		t.Fatalf("chat during compaction error = %v", err)
 	}
 	close(release)
@@ -421,7 +421,7 @@ func TestAutomaticCompactionFailureLeavesSessionRunnable(t *testing.T) {
 	}
 	defer unsubscribe()
 
-	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "trigger"}); err != nil {
+	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "trigger"}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -452,7 +452,7 @@ func TestAutomaticCompactionFailureLeavesSessionRunnable(t *testing.T) {
 	if cause := context.Cause(s.ctx); cause != nil {
 		t.Fatalf("an automatic compaction failure concluded the session: %v", cause)
 	}
-	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "still here"}); err != nil {
+	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "still here"}, nil); err != nil {
 		t.Fatalf("session no longer accepts messages after a compaction failure: %v", err)
 	}
 }
@@ -539,7 +539,7 @@ func TestBranchSwitchAppliesToFirstPromptAfterSwitch(t *testing.T) {
 	if _, err := s.SelectBranch(first.ID); err != nil {
 		t.Fatalf("select branch: %v", err)
 	}
-	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "after branch"}); err != nil {
+	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "after branch"}, nil); err != nil {
 		t.Fatalf("enqueue after branch: %v", err)
 	}
 
@@ -583,7 +583,7 @@ func TestManualCompactionAppliesToFirstPromptAfterCompaction(t *testing.T) {
 		t.Fatalf("manual compaction: %v", err)
 	}
 	waitForSessionStatus(t, s, contracts.SessionIdle)
-	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "after compact"}); err != nil {
+	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "after compact"}, nil); err != nil {
 		t.Fatalf("enqueue after compaction: %v", err)
 	}
 
@@ -626,7 +626,7 @@ func TestEnqueueWhileRunningQueuesForNextTurn(t *testing.T) {
 	waitForSessionStatus(t, s, contracts.SessionIdle)
 	time.Sleep(100 * time.Millisecond)
 
-	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "P1"}); err != nil {
+	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "P1"}, nil); err != nil {
 		t.Fatalf("first prompt: %v", err)
 	}
 	select {
@@ -638,7 +638,7 @@ func TestEnqueueWhileRunningQueuesForNextTurn(t *testing.T) {
 	waitForSessionStatus(t, s, contracts.SessionBusy)
 
 	// The turn is in flight: the second prompt must be accepted, not rejected.
-	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "P2"}); err != nil {
+	if err := s.EnqueueUserMessage(context.Background(), contracts.UserInput{Text: "P2"}, nil); err != nil {
 		t.Fatalf("prompt while running was rejected: %v", err)
 	}
 	if got := s.Status(); got != contracts.SessionBusy {

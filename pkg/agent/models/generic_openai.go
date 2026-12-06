@@ -114,6 +114,10 @@ type openAIChatResponse struct {
 func (o *genericOpenAICompatableAPI) GetModelSpecs() contracts.ProvisionedModel { return o.b }
 
 func (o *genericOpenAICompatableAPI) Generate(ctx context.Context, messages []contracts.ChatMessage, tools []contracts.Tool, opts *contracts.GenerateOptions) (contracts.ChatMessage, *contracts.TokenUsage, error) {
+	messages, err := withMemoryRecall(messages)
+	if err != nil {
+		return contracts.ChatMessage{}, nil, err
+	}
 	raw, err := o.buildRequest(messages, tools, opts)
 	if err != nil {
 		return contracts.ChatMessage{}, nil, err

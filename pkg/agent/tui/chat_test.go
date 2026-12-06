@@ -3203,6 +3203,9 @@ func (c *parentIdentityChatClient) GetSessionIdentity(_ context.Context, id uuid
 
 type stubChatClient struct{}
 
+func (stubChatClient) HasPersona(context.Context) (bool, error) { return true, nil }
+func (stubChatClient) SetPersona(context.Context, string) error { return nil }
+
 func (stubChatClient) Chat(context.Context, contracts.UserInput, contracts.InfaiThinkingLevel, func(contracts.EventStreamKind, string), func(ApprovalUpdate)) (*ChatReply, error) {
 	return &ChatReply{}, nil
 }
@@ -3239,6 +3242,9 @@ func (stubChatClient) RenameSession(context.Context, uuid.UUID, string) (*store.
 	return &store.SessionMeta{}, nil
 }
 func (stubChatClient) ListSessions(context.Context) ([]contracts.SessionSummary, error) {
+	return nil, nil
+}
+func (stubChatClient) ListProjects(context.Context) ([]store.Project, error) {
 	return nil, nil
 }
 func (stubChatClient) ListAllProviderModels(context.Context) ([]glue.ListModelOutput, error) {
