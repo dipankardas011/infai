@@ -26,6 +26,8 @@ const (
 	// modalNewSession names a new session and picks its project on one page;
 	// modalModels follows it.
 	modalNewSession
+	// modalPersona asks for PERSONA.md while it is empty.
+	modalPersona
 )
 
 // elicitFieldKind is how an elicitation row's value is typed and validated. It
@@ -132,6 +134,8 @@ type modalModel struct {
 	pendingDelete uuid.UUID
 	// quitArmed is the new-session page asking whether to drop what was typed.
 	quitArmed bool
+	// errText is why the last submit of a form page was refused.
+	errText string
 	// sessionQuery and sessionSearching are the session workspace's search: the
 	// name typed so far, and whether the search bar owns the keyboard. The query
 	// narrows the list, so it is also what the bar shows.
@@ -359,6 +363,9 @@ func renderSelectionScreen(m *modalModel, width, height int, styles harnessStyle
 	}
 	if m.kind == modalNewSession {
 		return renderNewSessionPage(m, width, height, styles)
+	}
+	if m.kind == modalPersona {
+		return renderPersonaPage(m, width, height, styles)
 	}
 	if m.kind == modalElicit {
 		return renderElicitPanel(m, width, height, styles)

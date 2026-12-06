@@ -82,6 +82,8 @@ type Client interface {
 	RenameSession(ctx context.Context, id uuid.UUID, name string) (*store.SessionMeta, error)
 	ListSessions(ctx context.Context) ([]contracts.SessionSummary, error)
 	ListProjects(ctx context.Context) ([]store.Project, error)
+	HasPersona(ctx context.Context) (bool, error)
+	SetPersona(ctx context.Context, text string) error
 	ListAllProviderModels(ctx context.Context) ([]glue.ListModelOutput, error)
 	SetSessionModel(ctx context.Context, provider, model string) (*glue.SessionOutput, error)
 	SetSessionPolicy(ctx context.Context, policy string) (*glue.SessionOutput, error)

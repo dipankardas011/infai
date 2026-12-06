@@ -198,8 +198,11 @@ type chatModel struct {
 	sessionStream     chan tea.Msg
 	sessionObserverID uint64
 	initCmd           tea.Cmd
-	streaming         bool
-	streamingAt       int
+	// afterPersona and afterPersonaCmd are what the persona page holds back.
+	afterPersona    *modalModel
+	afterPersonaCmd tea.Cmd
+	streaming       bool
+	streamingAt     int
 	// toolCallBlocks is where each call's block is, so the result that answers it
 	// can be folded into it. A call with no block of its own — a skill load —
 	// maps to -1.
@@ -320,6 +323,9 @@ func runChatTUI(ctx context.Context, client Client, sessions []contracts.Session
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	model := newChatModel(runCtx, client, sessions, opts)
+	if needsPersona(runCtx, client) {
+		model.showPersonaPage()
+	}
 	_, err := tea.NewProgram(model,
 		tea.WithContext(runCtx),
 		tea.WithInput(in),
@@ -775,6 +781,15 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.reflow()
 		m.refreshTranscript(true)
 		return m, m.startSessionObserver(msg.output.ID)
+	case personaSavedMsg:
+		if m.modal == nil || m.modal.kind != modalPersona {
+			return m, nil
+		}
+		if msg.err != nil {
+			m.modal.errText = "could not save: " + msg.err.Error()
+			return m, nil
+		}
+		return m, m.finishPersonaPage()
 	case sessionsListedMsg:
 		if msg.err != nil {
 			m.showNotice("Could not list sessions", msg.err.Error(), false)
@@ -1632,6 +1647,9 @@ func (m *chatModel) handleModalKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	if m.modal.kind == modalNewSession {
 		return m.handleNewSessionKey(msg, key)
+	}
+	if m.modal.kind == modalPersona {
+		return m.handlePersonaKey(msg, key)
 	}
 	if m.modal.kind == modalElicit {
 		if cmd, handled := m.handleElicitKey(msg, key); handled {

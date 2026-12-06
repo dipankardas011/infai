@@ -310,6 +310,7 @@ func (e *InfaiAgentEngine) createSidecarSession(parentID uuid.UUID, request comm
 		toolConfig.MCPServers,
 		activePolicy,
 		e.sessionBrowser(id),
+		e.memoryContext(parentMeta.ProjectID),
 	)
 	if err != nil {
 		e.aseComms.UnregisterSessionAgent(id)
@@ -487,6 +488,7 @@ func (e *InfaiAgentEngine) CreateSession(ctx context.Context, opts CreateSession
 		toolConfig.MCPServers,
 		activePolicy,
 		e.sessionBrowser(sessID),
+		e.memoryContext(projectID),
 	)
 	if err != nil {
 		e.aseComms.UnregisterSessionAgent(sessID)
@@ -661,6 +663,7 @@ func (e *InfaiAgentEngine) LoadSession(sessionID uuid.UUID) (*session.InfaiAgent
 		toolConfig.MCPServers,
 		activePolicy,
 		e.sessionBrowser(sessionID),
+		e.memoryContext(meta.ProjectID),
 	)
 	if err != nil {
 		e.aseComms.UnregisterSessionAgent(sessionID)

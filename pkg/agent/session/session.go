@@ -119,6 +119,7 @@ func NewSession(
 	mcpServers map[string]contracts.MCPServerConfig,
 	hitlPolicy *auditor.HITLPolicy,
 	browserSession *browser.Session,
+	memoryContext prompts.MemoryContext,
 ) (*InfaiAgentSession, error) {
 	model, err := models.ProvisionModelClient(chosenModel, cwd, id)
 	if err != nil {
@@ -171,7 +172,7 @@ func NewSession(
 		return nil, err
 	}
 
-	sess, err := newRuntimeSession(engineCtx, l, model, meta, nil, timeline, ss, agentMailbox, aeComms, evalFunc, mcpServers, hitlPolicy, browserSession)
+	sess, err := newRuntimeSession(engineCtx, l, model, meta, nil, timeline, ss, agentMailbox, aeComms, evalFunc, mcpServers, hitlPolicy, browserSession, memoryContext)
 	if err != nil {
 		_ = timeline.Close()
 		return nil, err
@@ -191,6 +192,7 @@ func NewResumedSession(
 	mcpServers map[string]contracts.MCPServerConfig,
 	hitlPolicy *auditor.HITLPolicy,
 	browserSession *browser.Session,
+	memoryContext prompts.MemoryContext,
 ) (*InfaiAgentSession, error) {
 	var provisionOpts []models.ProvisionOption
 	if meta.ClaudeCLIMeta != nil {
@@ -215,7 +217,7 @@ func NewResumedSession(
 		}
 	}
 
-	return newRuntimeSession(engineCtx, l, model, meta, history, timeline, sessionStore, agentMailbox, aeComms, evalFunc, mcpServers, hitlPolicy, browserSession)
+	return newRuntimeSession(engineCtx, l, model, meta, history, timeline, sessionStore, agentMailbox, aeComms, evalFunc, mcpServers, hitlPolicy, browserSession, memoryContext)
 }
 
 func newRuntimeSession(
@@ -232,6 +234,7 @@ func newRuntimeSession(
 	mcpServers map[string]contracts.MCPServerConfig,
 	hitlPolicy *auditor.HITLPolicy,
 	browserSession *browser.Session,
+	memoryContext prompts.MemoryContext,
 ) (*InfaiAgentSession, error) {
 	if engineCtx == nil {
 		return nil, errors.New("session: engine context is required")
@@ -301,7 +304,7 @@ func newRuntimeSession(
 		return nil, err
 	}
 
-	systemPrompt, err := prompts.GetBasicSystemPrompt(s.availableTools, s.availableSkills, s.meta.Cwd)
+	systemPrompt, err := prompts.GetBasicSystemPrompt(s.availableTools, s.availableSkills, s.meta.Cwd, memoryContext)
 	if err != nil {
 		cancel(err)
 		return nil, err

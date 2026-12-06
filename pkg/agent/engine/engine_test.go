@@ -11,6 +11,7 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/auditor"
 	"github.com/dipankardas011/infai/pkg/agent/comms"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
+	"github.com/dipankardas011/infai/pkg/agent/prompts"
 	"github.com/dipankardas011/infai/pkg/agent/session"
 	"github.com/dipankardas011/infai/pkg/agent/store"
 	"github.com/google/uuid"
@@ -164,8 +165,13 @@ func TestSidecarNameIsPersistedOnCreation(t *testing.T) {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	memoryStore, err := store.OpenMemoryStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer memoryStore.Close()
 	e := &InfaiAgentEngine{
-		ctx: context.Background(), bgLogger: logger, sessionStore: ss, aseComms: hub,
+		ctx: context.Background(), bgLogger: logger, sessionStore: ss, memoryStore: memoryStore, aseComms: hub,
 		providers:           contracts.LLMProviders{Providers: map[string]contracts.LLMProviderConfiguration{"test": provider}},
 		activeSessionAgents: make(map[uuid.UUID]*session.InfaiAgentSession),
 		children:            make(map[uuid.UUID]map[uuid.UUID]comms.AgentCommKind), stopCh: make(chan struct{}),
@@ -177,7 +183,7 @@ func TestSidecarNameIsPersistedOnCreation(t *testing.T) {
 	// one, and the loop falls back to the session default.
 	parent, err := session.NewSession(e.ctx, parentID, uuid.Nil, "", logger, nil, nil, nil,
 		contracts.NewProvisionedModel(provider.Id, "test", provider.BaseEndpoint, provider.APIType, provider.Auth, model),
-		t.TempDir(), uuid.Nil, ss, hub.NewSessionAgentComms(parentID), contracts.InteractiveAgent, nil, auditor.NewDefaultHITLPolicy(), nil)
+		t.TempDir(), uuid.Nil, ss, hub.NewSessionAgentComms(parentID), contracts.InteractiveAgent, nil, auditor.NewDefaultHITLPolicy(), nil, prompts.MemoryContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,8 +221,13 @@ func TestEngineNamesTheSessionsTheIdsBelongTo(t *testing.T) {
 	}
 	hub := comms.NewAgentComms()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	memoryStore, err := store.OpenMemoryStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer memoryStore.Close()
 	e := &InfaiAgentEngine{
-		ctx: context.Background(), bgLogger: logger, sessionStore: ss, aseComms: hub,
+		ctx: context.Background(), bgLogger: logger, sessionStore: ss, memoryStore: memoryStore, aseComms: hub,
 		providers:           contracts.LLMProviders{Providers: map[string]contracts.LLMProviderConfiguration{"test": provider}},
 		activeSessionAgents: make(map[uuid.UUID]*session.InfaiAgentSession),
 		children:            make(map[uuid.UUID]map[uuid.UUID]comms.AgentCommKind), stopCh: make(chan struct{}),
@@ -239,7 +250,7 @@ func TestEngineNamesTheSessionsTheIdsBelongTo(t *testing.T) {
 	}
 	resident, err := session.NewSession(e.ctx, residentID, uuid.Nil, "Orchestrator", logger, nil, nil, nil,
 		contracts.NewProvisionedModel(provider.Id, "test", provider.BaseEndpoint, provider.APIType, provider.Auth, model),
-		t.TempDir(), uuid.Nil, ss, hub.NewSessionAgentComms(residentID), contracts.InteractiveAgent, nil, auditor.NewDefaultHITLPolicy(), nil)
+		t.TempDir(), uuid.Nil, ss, hub.NewSessionAgentComms(residentID), contracts.InteractiveAgent, nil, auditor.NewDefaultHITLPolicy(), nil, prompts.MemoryContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

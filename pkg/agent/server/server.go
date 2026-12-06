@@ -74,6 +74,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /v1/browser/screenshot", s.handleBrowserScreenshot)
 
 	// sessions
+	mux.HandleFunc("GET /v1/persona", s.handleGetPersona)
+	mux.HandleFunc("POST /v1/persona", s.handleSetPersona)
 	mux.HandleFunc("GET /v1/projects", s.handleListProjects)
 	mux.HandleFunc("POST /v1/projects/{id}/rename", s.handleRenameProject)
 	mux.HandleFunc("POST /v1/sessions", s.handleCreateSession)
@@ -563,6 +565,36 @@ func (s *Server) writePolicyError(w http.ResponseWriter, err error) {
 
 func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, s.engine.ListSessions())
+}
+
+// handleGetPersona says only whether the user has written a persona.
+func (s *Server) handleGetPersona(w http.ResponseWriter, r *http.Request) {
+	text, err := s.engine.Persona()
+	switch {
+	case err != nil:
+		s.writeError(w, http.StatusInternalServerError, err)
+	case text == "":
+		w.WriteHeader(http.StatusNotFound)
+	default:
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+func (s *Server) handleSetPersona(w http.ResponseWriter, r *http.Request) {
+	var req glue.Persona
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		s.writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	switch err := s.engine.SetPersona(req.Text); {
+	case errors.Is(err, harnessErr.ErrInvalidInput):
+		s.writeError(w, http.StatusBadRequest, err)
+		return
+	case err != nil:
+		s.writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {

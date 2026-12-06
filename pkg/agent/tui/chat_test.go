@@ -3203,6 +3203,9 @@ func (c *parentIdentityChatClient) GetSessionIdentity(_ context.Context, id uuid
 
 type stubChatClient struct{}
 
+func (stubChatClient) HasPersona(context.Context) (bool, error) { return true, nil }
+func (stubChatClient) SetPersona(context.Context, string) error { return nil }
+
 func (stubChatClient) Chat(context.Context, contracts.UserInput, contracts.InfaiThinkingLevel, func(contracts.EventStreamKind, string), func(ApprovalUpdate)) (*ChatReply, error) {
 	return &ChatReply{}, nil
 }
