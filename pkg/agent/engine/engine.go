@@ -187,6 +187,8 @@ func (e *InfaiAgentEngine) listenForAgentComms() {
 			e.relaySidecarResult(msg)
 		case comms.AgentCommKindSidecarStatus:
 			e.relaySidecarStatus(msg)
+		case comms.AgentCommKindMemoryRequest:
+			go e.serveInboundMemoryRequest(msg)
 		default:
 			e.bgLogger.Warn("unhandled agent comm", "kind", msg.Kind, "from", msg.From)
 		}

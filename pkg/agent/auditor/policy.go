@@ -57,6 +57,10 @@ func NewDefaultHITLPolicy() *HITLPolicy {
 			contracts.WebFetchTool:      HumanPolicy,
 			contracts.WebSearchTool:     HumanPolicy,
 
+			contracts.RecallMemoriesTool:      AllowPolicy,
+			contracts.InspectMemoryTool:       AllowPolicy,
+			contracts.LearnFromExperienceTool: HumanPolicy, // NOTE: initial later we can make it AllowPolicy
+
 			contracts.BrowserClientsTool:  AllowPolicy,
 			contracts.BrowserNavigateTool: HumanPolicy,
 			contracts.BrowserReadTool:     AllowPolicy,

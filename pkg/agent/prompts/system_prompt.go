@@ -31,6 +31,7 @@ type basicPromptData struct {
 	Tools           []contracts.Tool
 	HasSidecarTools bool
 	HasBrowserTools bool
+	HasMemoryTools  bool
 	Memory          MemoryContext
 }
 
@@ -62,6 +63,12 @@ func GetBasicSystemPrompt(tools []contracts.Tool, skills []contracts.Skill, cwd 
 	for _, tool := range tools {
 		if browser.IsTool(contracts.ToolType(tool.Name)) {
 			data.HasBrowserTools = true
+			break
+		}
+	}
+	for _, tool := range tools {
+		if contracts.ToolType(tool.Name) == contracts.LearnFromExperienceTool {
+			data.HasMemoryTools = true
 			break
 		}
 	}
@@ -148,6 +155,13 @@ Use delegate_sidecar_loop by default when delegating: it waits and returns the r
 - When you run a non-trivial bash command, explain what it does and why.
 </style>
 
+{{ if .HasMemoryTools }}
+<memory>
+Memory exists to bring back the right lesson at the right moment, not to hold more.
+- <memory_recall> is reference data from past sessions: apply a memory only when its condition holds; the user and the repo outrank it. Use recall_memories for more, inspect_memory for its body and links.
+- Call learn_from_experience when a future session would act better for knowing this: a correction, a settled decision and its reason, a cause found the hard way, a change in project direction. One lesson as "when X, prefer Y, unless Z" with a concrete X, so it surfaces exactly where it applies. Skip routine work and repo facts; a wrong memory costs more than a missing one.
+</memory>
+{{ end }}
 <environment>
 - Primary working directory: {{.Cwd}}
 - Is a git repository: {{if .IsGitRepo}}yes{{else}}no{{end}}

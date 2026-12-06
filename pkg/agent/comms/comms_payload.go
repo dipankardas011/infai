@@ -32,3 +32,31 @@ type DelegatedTaskResponse struct {
 	Eval          *contracts.EvalResult         `json:"eval,omitempty"`
 	TaskChecklist *contracts.TaskChecklistState `json:"task_checklist,omitempty"`
 }
+
+type MemoryRequest struct {
+	Recall  *RecallMemories      `json:"recall,omitempty"`
+	Inspect *InspectMemory       `json:"inspect,omitempty"`
+	Learn   *LearnFromExperience `json:"learn,omitempty"`
+}
+
+type RecallMemories struct {
+	Query       string `json:"query"`
+	AllProjects bool   `json:"all_projects,omitempty"`
+	Limit       int    `json:"limit,omitempty"`
+}
+
+type InspectMemory struct {
+	ID uuid.UUID `json:"id"`
+}
+
+type LearnFromExperience struct {
+	Observed      string `json:"observed"`
+	Context       string `json:"context"`
+	WhyItMatters  string `json:"why_it_matters"`
+	PrincipleHint string `json:"principle_hint,omitempty"`
+}
+
+type MemoryResult struct {
+	Output string `json:"output,omitempty"`
+	Err    string `json:"error,omitempty"`
+}

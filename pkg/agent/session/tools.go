@@ -37,6 +37,12 @@ func (s *InfaiAgentSession) configureFileTools() {
 func (s *InfaiAgentSession) configureMemoryTools() {
 	memoryTools := []contracts.Tool{}
 	memoryTools = append(memoryTools, memory.ReadSkillTool(), memory.TaskChecklistTool())
+
+	switch s.meta.AgentKind {
+	case contracts.InteractiveAgent:
+		memoryTools = append(memoryTools, memory.RecallMemoriesTool(), memory.InspectMemoryTool(), memory.LearnFromExperienceTool())
+	}
+
 	if s.skillRegistry != nil {
 		s.availableSkills = s.skillRegistry.Skills()
 	}
@@ -517,6 +523,48 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 
 				s.publish(contracts.EventStream{
 					Kind:       contracts.EventToolTaskCheckList,
+					Timestamp:  time.Now().UTC(),
+					ToolResult: &result,
+				})
+			case contracts.RecallMemoriesTool, contracts.InspectMemoryTool, contracts.LearnFromExperienceTool:
+				var output string
+				err, canceled := s.runTurnCancelable(s.ctx, func(ctx context.Context) error {
+					var runErr error
+					output, runErr = s.memoryToolExecution(ctx, tc)
+					return runErr
+				})
+
+				result := contracts.ToolExecutionResult{
+					Status:   contracts.ToolExecutionSuccess,
+					CallID:   tc.ID,
+					CallName: tc.Function.Name,
+					Output:   output,
+				}
+				switch {
+				case canceled:
+					turnCanceled = true
+					status = contracts.ToolExecutionDenied
+					content = contracts.NewToolExecutionError(
+						contracts.ToolType(tc.Function.Name),
+						"turn_canceled",
+						"the turn was canceled by the user while the memory tool was running",
+						contracts.ResponsibilityUser,
+						harnessErr.ErrTurnCanceled,
+					).Error()
+					result.Output = ""
+					result.Status = status
+					result.Error = content
+				case err != nil:
+					status = contracts.ToolExecutionError
+					content = err.Error()
+					result.Status = status
+					result.Error = content
+				default:
+					content = output
+				}
+
+				s.publish(contracts.EventStream{
+					Kind:       contracts.EventToolResult,
 					Timestamp:  time.Now().UTC(),
 					ToolResult: &result,
 				})

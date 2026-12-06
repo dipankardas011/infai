@@ -23,6 +23,11 @@ const (
 	// doing. It is fire-and-forget: the caller fans it out to its own clients.
 	AgentCommKindSidecarStatus AgentCommKind = "sidecar_loop_status"
 
+	// AgentCommKindMemoryRequest carries a memory tool call to the engine; the
+	// engine answers with AgentCommKindMemoryResult echoing ReplyFor.
+	AgentCommKindMemoryRequest AgentCommKind = "memory_request"
+	AgentCommKindMemoryResult  AgentCommKind = "memory_result"
+
 	AgentCommKindSwarm AgentCommKind = "swarm"
 )
 
@@ -33,6 +38,8 @@ var allKinds = []AgentCommKind{
 	AgentCommKindResultSidecar,
 	AgentCommKindResultSidecarBackground,
 	AgentCommKindSidecarStatus,
+	AgentCommKindMemoryRequest,
+	AgentCommKindMemoryResult,
 	AgentCommKindSwarm,
 }
 

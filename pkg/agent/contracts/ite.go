@@ -65,6 +65,10 @@ const (
 	WebFetchTool      ToolType = "webfetch"
 	WebSearchTool     ToolType = "websearch"
 
+	RecallMemoriesTool      ToolType = "recall_memories"
+	InspectMemoryTool       ToolType = "inspect_memory"
+	LearnFromExperienceTool ToolType = "learn_from_experience"
+
 	GitStatusTool ToolType = "git_status"
 
 	BrowserClientsTool  ToolType = "browser_clients"

@@ -125,6 +125,12 @@ func (st *MemoryState) LinksTo(id uuid.UUID) []Edge {
 	return slices.Clone(st.linksTo[id])
 }
 
+// GetMemory returns a memory without its body.
+func (st *MemoryState) GetMemory(id uuid.UUID) (Memory, bool) {
+	m, ok := st.memories[id]
+	return cloneMemory(m), ok
+}
+
 // Memories yields every memory, without its body, in no particular order.
 func (st *MemoryState) Memories() iter.Seq[Memory] {
 	return func(yield func(Memory) bool) {
