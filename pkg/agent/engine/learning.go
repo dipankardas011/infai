@@ -295,12 +295,18 @@ func (e *InfaiAgentEngine) runLearningTool(editor *memory.DraftEditor, tc contra
 		if err := memory.ParseConclude(tc); err != nil {
 			return "", err
 		}
+		briefs := editor.Draft().UpdatedProjectBriefs
 		return runLearningCall(e.ctx, tc.Function.Name, time.Minute, func() (contracts.ConclusionResponse, error) {
 			response, err := editor.Conclude()
-			if err == nil {
-				e.rebuildMemoryIndex()
+			if err != nil {
+				return response, err
 			}
-			return response, err
+
+			e.rebuildMemoryIndex()
+			for _, brief := range briefs {
+				e.sendProjectBriefUpdate(brief.ProjectID)
+			}
+			return response, nil
 		})
 	}
 	return "", fmt.Errorf("%s is not a learning tool the engine serves", tc.Function.Name)

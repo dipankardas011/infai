@@ -454,6 +454,10 @@ func (s *InfaiAgentSession) Meta() store.SessionMeta {
 	return meta
 }
 
+func (s *InfaiAgentSession) SetProjectBriefUpdate(text string) {
+	s.agentMailbox.SetProjectBriefUpdate(text)
+}
+
 func (s *InfaiAgentSession) AddOffspring(id uuid.UUID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

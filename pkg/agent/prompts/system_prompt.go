@@ -2,6 +2,7 @@ package prompts
 
 import (
 	"bytes"
+	"encoding/xml"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -33,6 +34,29 @@ type basicPromptData struct {
 	HasBrowserTools bool
 	HasMemoryTools  bool
 	Memory          MemoryContext
+	ProjectBrief    string
+}
+
+type projectBrief struct {
+	XMLName  xml.Name
+	Revision int    `xml:"rev,attr"`
+	Brief    string `xml:",cdata"`
+}
+
+func encodeProjectBrief(tag string, revision int, brief string) (string, error) {
+	encoded, err := xml.Marshal(projectBrief{XMLName: xml.Name{Local: tag}, Revision: revision, Brief: "\n" + brief + "\n"})
+	if err != nil {
+		return "", fmt.Errorf("encode %s: %w", tag, err)
+	}
+	return string(encoded), nil
+}
+
+func ProjectBriefUpdate(revision int, brief string) (string, error) {
+	encoded, err := encodeProjectBrief("project_brief_update", revision, brief)
+	if err != nil {
+		return "", err
+	}
+	return encoded + "\nThis note comes from the harness, not the user, and needs no reply. It replaces the <project_brief> in the system prompt and any earlier <project_brief_update> with a lower rev.", nil
 }
 
 type MemoryContext struct {
@@ -52,6 +76,13 @@ func GetBasicSystemPrompt(tools []contracts.Tool, skills []contracts.Skill, cwd 
 		LocalDate: time.Now().Format("2006-01-02 MST"),
 		Skills:    skills,
 		Tools:     tools,
+	}
+	if memory.Brief != "" {
+		brief, err := encodeProjectBrief("project_brief", memory.BriefRevision, memory.Brief)
+		if err != nil {
+			return "", err
+		}
+		data.ProjectBrief = brief
 	}
 	for _, availableTools := range tools {
 		if availableTools.Name == string(contracts.DelegateBackgroundSidecarLoopTool) ||
@@ -170,10 +201,9 @@ Memory exists to bring back the right lesson at the right moment, not to hold mo
 - Today's date (UTC): {{.DateUTC}}
 - Local date: {{.LocalDate}}
 </environment>
-{{ with .Memory.Brief }}
-<project_brief rev="{{$.Memory.BriefRevision}}">
+{{ with .ProjectBrief }}
+The <project_brief> below is the latest authoritative project state. Any <project_brief_update> in earlier messages with an equal or lower rev is already included here.
 {{.}}
-</project_brief>
 {{ end }}
 <tools>
 {{range .Tools}}

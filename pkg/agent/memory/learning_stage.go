@@ -485,11 +485,12 @@ func (d *DraftEditor) Conclude() (contracts.ConclusionResponse, error) {
 		return contracts.ConclusionResponse{}, fmt.Errorf("unresolved impacts: %s", impactList(impacts))
 	}
 
+	saved := d.savedReport()
 	if err := d.store.Apply(change(d.draft)); err != nil {
 		return contracts.ConclusionResponse{}, err
 	}
 
-	d.outcome = "Saved: " + summary(d.draft)
+	d.outcome = saved
 	d.draft = Draft{}
 	return contracts.ConclusionResponse{Outcome: d.outcome}, nil
 }
@@ -796,32 +797,59 @@ func experienceView(experience *store.Experience) *contracts.ExperienceView {
 	}
 }
 
-func summary(draft Draft) string {
-	var parts []string
-	for _, memory := range draft.UpdatedMemories {
-		parts = append(parts, "update "+memory.Title)
+func (d *DraftEditor) savedReport() string {
+	var experiences, memories []string
+	if d.draft.Experience != nil {
+		experiences = append(experiences, savedLine("added", d.draft.Experience.Summary))
+	}
+	for _, deleted := range d.draft.DeletedExperiences {
+		if experience, ok := d.store.Experience(deleted.ID); ok {
+			experiences = append(experiences, savedLine("deleted", experience.Summary))
+		}
 	}
 
-	for _, memory := range draft.AddedMemories {
-		parts = append(parts, "add "+memory.Title)
+	for _, memory := range d.draft.AddedMemories {
+		memories = d.appendSavedMemory(memories, "added", memory.MemoryMeta)
+	}
+	for _, memory := range d.draft.UpdatedMemories {
+		memories = d.appendSavedMemory(memories, "updated", memory.MemoryMeta)
+	}
+	for _, deleted := range d.draft.DeletedMemories {
+		if memory, ok := d.store.GetMemory(deleted.ID); ok {
+			memories = d.appendSavedMemory(memories, "deleted", memory)
+		}
 	}
 
-	for _, deleted := range draft.DeletedMemories {
-		parts = append(parts, "delete "+deleted.ID.String())
+	if len(experiences) == 0 && len(memories) == 0 {
+		return "Saved; no memory or experience of this project changed."
 	}
+	lines := []string{"Saved:"}
+	for _, section := range []struct {
+		name  string
+		lines []string
+	}{{"experiences", experiences}, {"memories", memories}} {
+		if len(section.lines) > 0 {
+			lines = append(lines, section.name+":")
+			lines = append(lines, section.lines...)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
 
-	for _, deleted := range draft.DeletedExperiences {
-		parts = append(parts, "delete experience "+deleted.ID.String())
+func (d *DraftEditor) appendSavedMemory(lines []string, action string, memory store.MemoryMeta) []string {
+	scope := "project"
+	switch memory.ProjectID {
+	case uuid.Nil:
+		scope = "shared"
+	case d.project:
+	default:
+		return lines
 	}
+	return append(lines, savedLine(action, fmt.Sprintf("[%s] %s — %s", scope, memory.Title, memory.Description)))
+}
 
-	if draft.Experience != nil {
-		parts = append(parts, "experience "+draft.Experience.Summary)
-	}
-
-	if len(draft.UpdatedProjectBriefs) > 0 {
-		parts = append(parts, "update "+fmt.Sprint(len(draft.UpdatedProjectBriefs))+" project brief(s)")
-	}
-	return strings.Join(parts, "; ")
+func savedLine(action, text string) string {
+	return fmt.Sprintf("  %-7s %s", action, text)
 }
 
 func impactList(impacts []contracts.Impact) string {

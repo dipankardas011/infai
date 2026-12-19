@@ -230,6 +230,10 @@ func (a *Agent) StartLoop(ctx context.Context, activeTimeline []contracts.ChatMe
 			return
 		}
 
+		if update, ok := a.mailbox.TakeProjectBriefUpdate(); ok {
+			unreadMessages = append(unreadMessages, update)
+		}
+
 		if len(unreadMessages) > 0 {
 			// The echo must be published before the commit that makes these
 			// messages durable: a client joining between the two is given the

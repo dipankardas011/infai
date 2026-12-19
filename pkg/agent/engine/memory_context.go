@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/dipankardas011/infai/pkg/agent/contracts"
 	harnessErr "github.com/dipankardas011/infai/pkg/agent/errors"
 	"github.com/dipankardas011/infai/pkg/agent/prompts"
 	"github.com/dipankardas011/infai/pkg/agent/store"
@@ -29,6 +30,29 @@ func (e *InfaiAgentEngine) memoryContext(projectID uuid.UUID) prompts.MemoryCont
 		e.bgLogger.Warn("project brief left out of the system prompt", "error", err)
 	}
 	return mc
+}
+
+func (e *InfaiAgentEngine) sendProjectBriefUpdate(projectID uuid.UUID) {
+	brief, err := e.memoryStore.ReadProjectBrief(projectID)
+	if err != nil {
+		e.bgLogger.Warn("project brief update not sent", "project_id", projectID, "error", err)
+		return
+	}
+
+	message, err := prompts.ProjectBriefUpdate(brief.Revision, brief.Render())
+	if err != nil {
+		e.bgLogger.Warn("project brief update not sent", "project_id", projectID, "error", err)
+		return
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, sess := range e.activeSessionAgents {
+		meta := sess.Meta()
+		if meta.ProjectID == projectID && meta.AgentKind == contracts.InteractiveAgent && sess.Status() != contracts.SessionTombstone {
+			sess.SetProjectBriefUpdate(message)
+		}
+	}
 }
 
 func (e *InfaiAgentEngine) Persona() (string, error) {
