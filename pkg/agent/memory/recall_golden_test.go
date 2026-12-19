@@ -2,6 +2,7 @@ package memory
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -10,7 +11,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// The golden queries calibrate recall's constants (§.agents/design/memory.md 5).
+// The golden queries calibrate recall's constants.
 // Memories go through a real store commit and reload, and every query runs on
 // a small corpus and on one with 30 unrelated memories: what recall injects
 // must not change as the corpus grows.
@@ -31,18 +32,18 @@ func memoryID(n int) uuid.UUID {
 	return uuid.MustParse(fmt.Sprintf("01910000-0000-7000-8000-%012d", n))
 }
 
-func goldenMemories() ([]store.Memory, map[uuid.UUID][]store.Edge) {
+func goldenMemories() ([]store.Memory, map[uuid.UUID]store.LinkSet) {
 	memories := []store.Memory{
-		{
-			ID: avoidInfra, Scope: store.SharedScope,
+		{MemoryMeta: store.MemoryMeta{
+			ID: avoidInfra, ProjectID: uuid.Nil,
 			Title:       "Avoid unnecessary infrastructure",
 			Description: "Add databases, queues or services only when concrete requirements justify the complexity.",
 			Condition:   "when a design adds another component to run",
 			Triggers:    []string{"overkill", "complexity", "new dependency", "simple architecture"},
 			Tags:        []string{"design-principle"},
-		},
-		{
-			ID: fsFirst, Scope: store.ProjectScope(projInfai),
+		}},
+		{MemoryMeta: store.MemoryMeta{
+			ID: fsFirst, ProjectID: projInfai,
 			Title:       "Filesystem-first memory storage",
 			Description: "Prefer plain markdown and jsonl files over a database for the initial infai memory engine; introduce a database when retrieval or concurrency requirements justify it.",
 			Condition:   "when choosing storage for the infai memory engine",
@@ -50,27 +51,27 @@ func goldenMemories() ([]store.Memory, map[uuid.UUID][]store.Edge) {
 			// overwrites in place and keeps the old wording in triggers.
 			Triggers: []string{"sqlite", "postgres", "database", "relational db", "storage backend", "remember", "fts5", "full text search"},
 			Tags:     []string{"storage", "memory"},
-		},
-		{
-			ID: compaction, Scope: store.ProjectScope(projInfai),
+		}},
+		{MemoryMeta: store.MemoryMeta{
+			ID: compaction, ProjectID: projInfai,
 			Title:       "Session compaction",
 			Description: "Compaction writes a summary checkpoint and preserves the original jsonl events.",
 			Condition:   "when a session outgrows the model",
 			Triggers:    []string{"context window", "summarize conversation", "overflow", "head", "branch"},
 			Tags:        []string{"session"},
-		},
-		{
-			ID: blogStatic, Scope: store.ProjectScope(projBlog),
+		}},
+		{MemoryMeta: store.MemoryMeta{
+			ID: blogStatic, ProjectID: projBlog,
 			Title:       "Static site over a CMS",
 			Description: "Prefer a static markdown site generator over a database-backed CMS for the blog.",
 			Condition:   "when picking how the blog is built and served",
 			Triggers:    []string{"wordpress", "cms", "hugo", "hosting"},
 			Tags:        []string{"hosting"},
-		},
+		}},
 	}
-	links := map[uuid.UUID][]store.Edge{
-		fsFirst:    {{From: fsFirst, To: avoidInfra, Type: store.EdgeGeneralizes}},
-		blogStatic: {{From: blogStatic, To: avoidInfra, Type: store.EdgeGeneralizes}},
+	links := map[uuid.UUID]store.LinkSet{
+		fsFirst:    {avoidInfra: store.EdgeGeneralizes},
+		blogStatic: {avoidInfra: store.EdgeGeneralizes},
 	}
 	return memories, links
 }
@@ -78,35 +79,41 @@ func goldenMemories() ([]store.Memory, map[uuid.UUID][]store.Edge) {
 func unrelatedMemories(n int) []store.Memory {
 	var memories []store.Memory
 	for i := range n {
-		memories = append(memories, store.Memory{
-			ID: memoryID(100 + i), Scope: store.ProjectScope(projInfai),
+		memories = append(memories, store.Memory{MemoryMeta: store.MemoryMeta{
+			ID: memoryID(100 + i), ProjectID: projInfai,
 			Title:       fmt.Sprintf("TUI layout note %d", i),
 			Description: "Rendering, keybindings, theme colours and panel layout for the terminal UI.",
 			Condition:   "when changing how the terminal UI looks",
 			Triggers:    []string{"render", "theme", "keybinding"},
 			Tags:        []string{"tui"},
-		})
+		}})
 	}
 	return memories
 }
 
-func indexFromStore(t *testing.T, memories []store.Memory, links map[uuid.UUID][]store.Edge) *Index {
+func indexFromStore(t *testing.T, memories []store.Memory, links map[uuid.UUID]store.LinkSet) *MemoryIndex {
 	t.Helper()
 	root := t.TempDir()
 	s, err := store.OpenMemoryStore(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	job, err := s.CreateJob()
-	if err != nil {
-		t.Fatal(err)
+	change := store.Change{Add: memories}
+	if len(memories) > 0 {
+		evidence := store.Experience{
+			ExperienceMeta: store.ExperienceMeta{ID: memoryID(999), Summary: "s", Keywords: []string{"k"}},
+			WhatHappened:   "seeded for golden queries",
+			WhyItMatters:   "the queries need something to match",
+		}
+		all := map[uuid.UUID]store.LinkSet{}
+		for _, m := range memories {
+			set := store.LinkSet{evidence.ID: store.EdgeEvidencedBy}
+			maps.Copy(set, links[m.ID])
+			all[m.ID] = set
+		}
+		change.Experience, change.ReplaceLinks = &evidence, all
 	}
-	evidence := store.Experience{ID: memoryID(999), Scope: store.SharedScope, SessionID: memoryID(998), WhatHappened: "seeded", WhyItMatters: "golden queries"}
-	all := map[uuid.UUID][]store.Edge{}
-	for _, m := range memories {
-		all[m.ID] = append(slices.Clone(links[m.ID]), store.Edge{From: m.ID, To: evidence.ID, Type: store.EdgeEvidencedBy})
-	}
-	if err := s.Commit(store.ChangeSet{JobID: job, Experience: evidence, Memories: memories, ReplaceLinks: all, SessionScope: store.SharedScope}, nil); err != nil {
+	if err := s.Apply(change); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -116,9 +123,7 @@ func indexFromStore(t *testing.T, memories []store.Memory, links map[uuid.UUID][
 		t.Fatal(err)
 	}
 	defer s.Close()
-	var ix *Index
-	s.View(func(st *store.MemoryState) { ix = NewIndex(st) })
-	return ix
+	return NewIndex(s)
 }
 
 func hitOf(r Result, id uuid.UUID) (Hit, bool) {
@@ -159,7 +164,7 @@ func TestGoldenQueries(t *testing.T) {
 		{"small talk abstains", inInfai("hello how are you doing today?"), nil, nil},
 		{"long chatty prompt", inInfai("Hey there, sorry to bother you, why does the context window keep overflowing when I summarize the conversation?"), []uuid.UUID{compaction}, nil},
 		{"other project stays out of auto-injection", inInfai("should the blog move to wordpress?"), nil, nil},
-		{"other project on request, labelled", Query{Text: "should the blog move to wordpress?", Project: projInfai, AllProjects: true, Limit: RecallLimit}, []uuid.UUID{blogStatic, avoidInfra}, func(t *testing.T, r Result) {
+		{"other project on request, labelled", Query{Text: "should the blog move to wordpress?", Project: projInfai, Reach: OwnProjectFirst, Limit: RecallLimit}, []uuid.UUID{blogStatic, avoidInfra}, func(t *testing.T, r Result) {
 			if h, _ := hitOf(r, blogStatic); !h.OtherProject {
 				t.Error("blog-static not labelled as another project")
 			}
@@ -192,7 +197,7 @@ func TestGoldenQueries(t *testing.T) {
 	memories, links := goldenMemories()
 	for _, corpus := range []struct {
 		name string
-		ix   *Index
+		ix   *MemoryIndex
 	}{
 		{"small", indexFromStore(t, memories, links)},
 		{"with 30 unrelated", indexFromStore(t, append(slices.Clone(memories), unrelatedMemories(30)...), links)},

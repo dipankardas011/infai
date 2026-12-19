@@ -13,7 +13,7 @@ const MaxPersona = 2000
 const personaFileName = "PERSONA.md"
 
 // Persona is what the user wrote about themselves, "" until they write it.
-// Only the user writes it; agents never do. §.agents/design/memory.md 1
+// Only the user writes it; agents never do.
 func (s *MemoryStore) Persona() (string, error) {
 	data, err := os.ReadFile(s.path(personaFileName))
 	if errors.Is(err, fs.ErrNotExist) {

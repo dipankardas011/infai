@@ -487,6 +487,8 @@ func agentKindMark(kind contracts.AgentKind, styles harnessStyles) (string, lipg
 		return "⬢", styles.agentInteractive
 	case contracts.SidecarLoopAgent:
 		return "⧉", styles.agentSidecar
+	case contracts.ExperienceLoopAgent:
+		return "󰧑", styles.agentExperienceLoop
 	case contracts.SingleLoopAgent:
 		return "↻", styles.agentLoop
 	case contracts.SwarmAgent:
@@ -504,6 +506,8 @@ func agentKindLabel(kind contracts.AgentKind) string {
 		return "interactive"
 	case contracts.SidecarLoopAgent:
 		return "sidecar_loop"
+	case contracts.ExperienceLoopAgent:
+		return "experience_loop"
 	case contracts.SingleLoopAgent:
 		return "loop"
 	case contracts.SwarmAgent:

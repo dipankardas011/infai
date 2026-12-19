@@ -30,7 +30,6 @@ func personaInput() textarea.Model {
 
 // showPersonaPage asks for the persona before anything else; what the TUI was
 // about to show, and the command it was about to run, wait until it is done.
-// §.agents/design/memory.md 1
 func (m *chatModel) showPersonaPage() {
 	m.afterPersona, m.afterPersonaCmd = m.modal, m.initCmd
 	field := promptField{name: "persona", required: true, input: personaInput()}

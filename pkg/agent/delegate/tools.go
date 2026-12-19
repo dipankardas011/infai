@@ -11,6 +11,7 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/comms"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
 	harnessErr "github.com/dipankardas011/infai/pkg/agent/errors"
+	"github.com/dipankardas011/infai/pkg/agent/memory"
 	"github.com/google/uuid"
 )
 
@@ -159,19 +160,19 @@ func GraftedMessageForBackgroundSidecarLoop(name string, sidecarID uuid.UUID) st
 	return fmt.Sprintf("sidecar agent %q (%s) started; its answer will arrive as a message from that agent", name, sidecarID)
 }
 
-func WaitForSidecars(ctx context.Context, caller Caller, sidecars []uuid.UUID, onAnswer func(comms.DelegatedTaskResponse)) (map[uuid.UUID]comms.DelegatedTaskResponse, error) {
-	answers := make(map[uuid.UUID]comms.DelegatedTaskResponse, len(sidecars))
-	if len(sidecars) == 0 {
+func WaitForChildren(ctx context.Context, caller Caller, children []uuid.UUID, onAnswer func(comms.DelegatedTaskResponse)) (map[uuid.UUID]comms.DelegatedTaskResponse, error) {
+	answers := make(map[uuid.UUID]comms.DelegatedTaskResponse, len(children))
+	if len(children) == 0 {
 		return answers, nil
 	}
 
-	waiting := make(map[uuid.UUID]struct{}, len(sidecars))
-	for _, sidecarID := range sidecars {
-		waiting[sidecarID] = struct{}{}
+	waiting := make(map[uuid.UUID]struct{}, len(children))
+	for _, childID := range children {
+		waiting[childID] = struct{}{}
 	}
 
-	accumulated := make(chan comms.DelegatedTaskResponse, len(sidecars))
-	unsubscribe, err := caller.Comms.Subscribe(comms.AgentCommKindResultSidecar, func(msg *comms.AgentComm) {
+	accumulated := make(chan comms.DelegatedTaskResponse, len(children))
+	unsubscribe, err := caller.Comms.Subscribe(comms.AgentCommKindChildResult, func(msg *comms.AgentComm) {
 		var response comms.DelegatedTaskResponse
 		if err := json.Unmarshal(msg.Payload, &response); err != nil {
 			return
@@ -182,7 +183,7 @@ func WaitForSidecars(ctx context.Context, caller Caller, sidecars []uuid.UUID, o
 		}
 	})
 	if err != nil {
-		return answers, fmt.Errorf("listen for sidecar answers: %w", err)
+		return answers, fmt.Errorf("listen for the children's answers: %w", err)
 	}
 	defer unsubscribe()
 
@@ -207,15 +208,15 @@ func WaitForSidecars(ctx context.Context, caller Caller, sidecars []uuid.UUID, o
 	return answers, nil
 }
 
-func SidecarAttribution(name string, id uuid.UUID) string {
+func ChildAttribution(name string, id uuid.UUID) string {
 	if strings.TrimSpace(name) == "" {
 		return id.String()
 	}
 	return fmt.Sprintf("%s (%s)", name, id)
 }
 
-func SidecarLoopRespAsToolCallResult(response comms.DelegatedTaskResponse) (string, error) {
-	text := sidecarAnswerText(response)
+func ChildResultAsToolResult(response comms.DelegatedTaskResponse) (string, error) {
+	text := childAnswerText(response)
 	if strings.TrimSpace(response.Error) != "" {
 		return "", errors.New(text)
 	}
@@ -224,12 +225,12 @@ func SidecarLoopRespAsToolCallResult(response comms.DelegatedTaskResponse) (stri
 
 // From Bg sidecar to status updates for the parent session.
 func SidecarLoopRespAsNonToolCallResult(response comms.DelegatedTaskResponse) string {
-	return sidecarAnswerText(response)
+	return childAnswerText(response)
 }
 
-func sidecarAnswerText(response comms.DelegatedTaskResponse) string {
-	label := SidecarAttribution(response.Name, response.From)
-	header := fmt.Sprintf("[sidecar_loop %s %s]", label, response.Status)
+func childAnswerText(response comms.DelegatedTaskResponse) string {
+	label := ChildAttribution(response.Name, response.From)
+	header := fmt.Sprintf("[%s %s %s]", response.AgentKind, label, response.Status)
 
 	lines := []string{header}
 	if line := acceptanceLine(response.Eval); line != "" {
@@ -305,4 +306,48 @@ func parseArgs(call contracts.ToolCall) (spawnArgs, error) {
 		return args, contracts.NewToolExecutionError(call.Function.Name, "invalid_arguments", "acceptance_script must be valid UTF-8 bash source without NUL or carriage returns", contracts.ResponsibilityAgent, nil)
 	}
 	return args, nil
+}
+
+func RequestLearning(ctx context.Context, caller Caller, call contracts.ToolCall) (uuid.UUID, error) {
+	report, err := memory.ParseLearnFromExperience(call)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	decisions := make(chan comms.DelegationConformation, 1)
+	unsubscribe, err := caller.Comms.Subscribe(comms.AgentCommDelegationConformation, func(msg *comms.AgentComm) {
+		var conformation comms.DelegationConformation
+		if err := json.Unmarshal(msg.Payload, &conformation); err != nil {
+			return
+		}
+		select {
+		case decisions <- conformation:
+		default:
+		}
+	})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("listen for the engine's decision: %w", err)
+	}
+	defer unsubscribe()
+
+	payload, err := json.Marshal(comms.LearnFromExperience{ParentID: caller.SessionID, LearnFromExperienceArgs: report})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("encode learning report: %w", err)
+	}
+	if err := caller.Comms.Send(ctx, &comms.AgentComm{
+		From:    caller.SessionID,
+		Kind:    comms.AgentCommKindLearnFromExperience,
+		Payload: payload,
+	}); err != nil {
+		return uuid.Nil, err
+	}
+
+	decision, err := awaitDecision(ctx, caller.Cancelled, decisions)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if decision.Err != "" {
+		return uuid.Nil, fmt.Errorf("engine refused the learning job: %s", decision.Err)
+	}
+	return decision.DelegatedTo, nil
 }

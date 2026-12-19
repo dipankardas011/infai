@@ -146,7 +146,7 @@ type chatModel struct {
 	checklistScroll int // first visible item index, default bottom
 	status          contracts.SessionStatus
 	// sidecars is the latest status reported by each session this one
-	sidecars                []contracts.SidecarStatus
+	sidecars                []contracts.ChildStatus
 	sidecarScroll           int // first visible sidecar index, default bottom
 	sidecarsSession         uuid.UUID
 	relatedSessionSelection uuid.UUID
@@ -388,10 +388,10 @@ const transcriptScrollStep = 3
 // input at all, and the placeholder that says so. A composer that cannot take
 // input keeps its draft, but its frame is grey instead of green.
 func (m *chatModel) refreshComposerState() {
-	waiting := (m.approval != nil && !m.approvalReason) || m.session.AgentKind == contracts.SidecarLoopAgent
+	waiting := (m.approval != nil && !m.approvalReason) || isReadOnlyAgent(m.session.AgentKind)
 	placeholder := "Ask, plan, build... (external editor ctrl+x)"
-	if m.session.AgentKind == contracts.SidecarLoopAgent {
-		placeholder = "Read-only sidecar · Ctrl+O to open sessions"
+	if isReadOnlyAgent(m.session.AgentKind) {
+		placeholder = "Read-only agent · Ctrl+O to open sessions"
 	}
 	switch {
 	case m.approvalReason:
@@ -499,7 +499,7 @@ func (m *chatModel) sessionStats() sessionStats {
 // client never opened is named by the identity the engine answered with; a live
 // report always wins where it says something, because the answer was read
 // earlier.
-func (m *chatModel) relativeFor(id uuid.UUID, live *contracts.SidecarStatus) statsRelative {
+func (m *chatModel) relativeFor(id uuid.UUID, live *contracts.ChildStatus) statsRelative {
 	relative := statsRelative{id: id}
 	if identity, ok := m.relativeIdentities[id]; ok {
 		relative.name, relative.kind, relative.status = identity.Name, identity.AgentKind, identity.Status
@@ -522,7 +522,7 @@ func (m *chatModel) relativeFor(id uuid.UUID, live *contracts.SidecarStatus) sta
 
 // liveSidecar is the latest report from a session this one delegated to, which
 // carries the status the index cannot know yet.
-func (m *chatModel) liveSidecar(id uuid.UUID) *contracts.SidecarStatus {
+func (m *chatModel) liveSidecar(id uuid.UUID) *contracts.ChildStatus {
 	for i := range m.sidecars {
 		if m.sidecars[i].ID == id {
 			return &m.sidecars[i]
@@ -1018,7 +1018,7 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	case tea.PasteMsg:
-		if m.modal == nil && m.session.AgentKind != contracts.SidecarLoopAgent {
+		if m.modal == nil && !isReadOnlyAgent(m.session.AgentKind) {
 			var cmd tea.Cmd
 			m.composer, cmd = m.composer.Update(msg)
 			m.updateCommandMenu()
@@ -1103,7 +1103,7 @@ func (m *chatModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key == "shift+tab" && m.session.ID != uuid.Nil {
 		return m, m.cyclePolicy()
 	}
-	if m.working && key == "esc" && m.session.AgentKind != contracts.SidecarLoopAgent {
+	if m.working && key == "esc" && !isReadOnlyAgent(m.session.AgentKind) {
 		if !m.cancelArmed {
 			m.cancelArmed = true
 			m.cancelArmID++
@@ -1121,12 +1121,12 @@ func (m *chatModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch msg.Key().Keystroke() {
 	case "ctrl+x":
-		if m.session.AgentKind == contracts.SidecarLoopAgent {
+		if isReadOnlyAgent(m.session.AgentKind) {
 			return m, nil
 		}
 		return m, editComposerCmd(m.composer.Value())
 	case "ctrl+v":
-		if m.session.AgentKind == contracts.SidecarLoopAgent {
+		if isReadOnlyAgent(m.session.AgentKind) {
 			return m, nil
 		}
 		return m, m.pasteImage()
@@ -1143,19 +1143,19 @@ func (m *chatModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// A running turn does not stop the composer: a prompt typed now is
 		// queued by the session and served next. The model picker stays closed
 		// while that turn runs.
-		if m.session.AgentKind != contracts.SidecarLoopAgent && key == "ctrl+m" {
+		if !isReadOnlyAgent(m.session.AgentKind) && key == "ctrl+m" {
 			return m, nil
 		}
 	}
 	if key == "ctrl+m" {
-		if m.session.AgentKind == contracts.SidecarLoopAgent {
+		if isReadOnlyAgent(m.session.AgentKind) {
 			return m, nil
 		}
 		m.modal = loadingModal("Loading models", "the model providers and the models they offer")
 		return m, listProvidersCmd(m.ctx, m.client, true)
 	}
 	if key == "ctrl+t" {
-		if m.session.AgentKind == contracts.SidecarLoopAgent {
+		if isReadOnlyAgent(m.session.AgentKind) {
 			return m, nil
 		}
 		m.cycleThinking()
@@ -1228,7 +1228,7 @@ func (m *chatModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.scrollTranscript(transcriptScrollStep)
 		return m, nil
 	}
-	if m.session.AgentKind == contracts.SidecarLoopAgent {
+	if isReadOnlyAgent(m.session.AgentKind) {
 		return m, nil
 	}
 	if key == "enter" {
@@ -1423,8 +1423,8 @@ func (m *chatModel) handleSessionListKey(key string) (tea.Cmd, bool) {
 		if option.session == uuid.Nil {
 			return nil, false
 		}
-		if option.agentKind == contracts.SidecarLoopAgent && option.sessionActive {
-			m.showNotice("Sidecar belongs to its caller", "Close the caller session before deleting its sidecar.", false)
+		if isReadOnlyAgent(option.agentKind) && option.sessionActive {
+			m.showNotice("Agent belongs to its caller", "Close the caller session before deleting its agent.", false)
 			return nil, true
 		}
 		if armed == option.session {
@@ -1436,8 +1436,8 @@ func (m *chatModel) handleSessionListKey(key string) (tea.Cmd, bool) {
 		if option.session == uuid.Nil {
 			return nil, false
 		}
-		if option.agentKind == contracts.SidecarLoopAgent {
-			m.showNotice("Sidecar belongs to its caller", "Close the caller session to stop its sidecars.", false)
+		if isReadOnlyAgent(option.agentKind) {
+			m.showNotice("Agent belongs to its caller", "Close the caller session to stop its agents.", false)
 			return nil, true
 		}
 		if !option.sessionActive {
@@ -1891,8 +1891,8 @@ func (m *chatModel) submit() tea.Cmd {
 		m.reflow()
 		return m.runCommand(prompt)
 	}
-	if m.session.AgentKind == contracts.SidecarLoopAgent {
-		m.appendError(errors.New("sidecar sessions do not accept chat messages; open the caller session to continue"))
+	if isReadOnlyAgent(m.session.AgentKind) {
+		m.appendError(errors.New("this agent does not accept chat messages; open the caller session to continue"))
 		m.refreshTranscript(true)
 		return nil
 	}
@@ -2195,9 +2195,9 @@ func (m *chatModel) applySessionEvent(event contracts.EventStream) tea.Cmd {
 		} else if state, err := decodeTaskChecklist(content); err == nil {
 			m.setChecklist(state)
 		}
-	case contracts.EventSidecarStatus:
-		if event.Sidecar != nil {
-			m.upsertSidecar(*event.Sidecar)
+	case contracts.EventChildStatus:
+		if event.Child != nil {
+			m.upsertSidecar(*event.Child)
 		}
 	case contracts.EventEvalResult:
 		if event.Eval != nil {
@@ -2470,8 +2470,8 @@ func (m *chatModel) runCommand(command string) tea.Cmd {
 	}
 	switch command {
 	case "/model":
-		if m.session.AgentKind == contracts.SidecarLoopAgent {
-			m.showNotice("Sidecar is read-only", "Switch models from the caller session.", false)
+		if isReadOnlyAgent(m.session.AgentKind) {
+			m.showNotice("Agent is read-only", "Switch models from the caller session.", false)
 			return nil
 		}
 		m.modal = loadingModal("Loading models", "the model providers and the models they offer")
@@ -2482,8 +2482,8 @@ func (m *chatModel) runCommand(command string) tea.Cmd {
 	case "/new":
 		return m.startNewSession()
 	case "/compact":
-		if m.session.AgentKind == contracts.SidecarLoopAgent {
-			m.showNotice("Sidecar is read-only", "Manual compaction is unavailable for sidecar sessions.", false)
+		if isReadOnlyAgent(m.session.AgentKind) {
+			m.showNotice("Agent is read-only", "Manual compaction is unavailable for this agent.", false)
 			return nil
 		}
 		if m.session.ID == uuid.Nil {
@@ -3185,7 +3185,7 @@ func (m *chatModel) parentRowView() string {
 // place, so a child keeps one row for its whole run. A report seen while
 // watching a different session than the rows belong to replaces them, the same
 // way a view of that session would.
-func (m *chatModel) upsertSidecar(status contracts.SidecarStatus) {
+func (m *chatModel) upsertSidecar(status contracts.ChildStatus) {
 	if m.sidecarsSession != m.session.ID {
 		m.sidecars = nil
 		m.sidecarsSession = m.session.ID
@@ -3693,8 +3693,8 @@ func (m *chatModel) renderToolResult(entry *block, width int) string {
 		style = m.styles.error
 	}
 	var lines []string
-	if isSidecarTool(entry.toolName) {
-		lines = strings.Split(m.renderSidecarMessage(detail, max(width-indent, 1), failed), "\n")
+	if isChildAgentTool(entry.toolName) {
+		lines = strings.Split(m.renderChildMessage(detail, max(width-indent, 1), failed), "\n")
 	} else {
 		lines = strings.Split(lipgloss.Wrap(detail, max(width-indent, 1), ""), "\n")
 		for i := range lines {
@@ -3761,8 +3761,8 @@ func indentBlock(text string, indent int) string {
 // its colour says how the call ended — green for one that worked, red for one
 // that failed, neutral while it is still running.
 func (m *chatModel) toolMarker(entry *block) (string, lipgloss.Style) {
-	if isSidecarTool(entry.toolName) {
-		// A sidecar keeps its own colour: which child this was stays readable
+	if isChildAgentTool(entry.toolName) {
+		// A child agent keeps its own colour: which child this was stays readable
 		// apart from which tool ran. A failure is still a failure.
 		if entry.toolStatus != "" && entry.toolStatus != string(contracts.ToolExecutionSuccess) {
 			return "↗", m.styles.error
@@ -3788,7 +3788,11 @@ func (m *chatModel) toolMarker(entry *block) (string, lipgloss.Style) {
 	}
 }
 
-func isSidecarTool(name string) bool {
+func isReadOnlyAgent(kind contracts.AgentKind) bool {
+	return kind == contracts.SidecarLoopAgent
+}
+
+func isChildAgentTool(name string) bool {
 	return name == string(contracts.DelegateSidecarLoopTool) || name == string(contracts.DelegateBackgroundSidecarLoopTool)
 }
 
@@ -4360,25 +4364,25 @@ func (m *chatModel) renderStyledMarkdown(markdown string, width int, style ansi.
 	return output
 }
 
-// renderMarkdownMessage draws a message that may open with a sidecar's
+// renderMarkdownMessage draws a message that may open with a child agent's
 // attribution line. That line is a header, so it takes a chip of its own, and
 // the answer below it is markdown like any other message the reader gets.
 func (m *chatModel) renderMarkdownMessage(text string, width int) string {
-	if _, body, ok := splitSidecarAnswer(text); ok {
+	if _, body, ok := splitChildAnswer(text); ok {
 		failed := false
 		if chip, _, ok := splitAcceptanceLine(body); ok {
 			failed = strings.HasPrefix(chip, contracts.AcceptanceScriptPrefix+"failure")
 		}
-		return m.renderSidecarMessage(text, width, failed)
+		return m.renderChildMessage(text, width, failed)
 	}
 	return trimBlankRows(m.renderMarkdown(text, width))
 }
 
-// renderSidecarMessage draws a sidecar result the same way whether it arrived
+// renderChildMessage draws a child agent's result the same way whether it arrived
 // as a tool result or as an inbox message: attribution chip, acceptance chip,
 // then the answer (markdown on success, failure-coloured text on failure).
-func (m *chatModel) renderSidecarMessage(text string, width int, failed bool) string {
-	header, body, ok := splitSidecarAnswer(text)
+func (m *chatModel) renderChildMessage(text string, width int, failed bool) string {
+	header, body, ok := splitChildAnswer(text)
 	if !ok {
 		if failed {
 			return m.renderRedText(text, width)
@@ -4430,12 +4434,9 @@ func trimBlankRows(rendered string) string {
 	return strings.Join(lines, "\n")
 }
 
-// splitSidecarAnswer separates the attribution line a sidecar puts ahead of its
-// answer from the answer itself. The line reads `[sidecar_loop <name> (<id>)
-// <status>]`; anything after its closing bracket belongs to the answer.
-func splitSidecarAnswer(text string) (header, body string, ok bool) {
+func splitChildAnswer(text string) (header, body string, ok bool) {
 	first, rest, _ := strings.Cut(text, "\n")
-	if !strings.HasPrefix(first, "[sidecar_loop ") {
+	if !strings.HasPrefix(first, "["+string(contracts.SidecarLoopAgent)+" ") {
 		return "", text, false
 	}
 	end := strings.IndexByte(first, ']')

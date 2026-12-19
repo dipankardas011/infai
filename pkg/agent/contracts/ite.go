@@ -65,9 +65,23 @@ const (
 	WebFetchTool      ToolType = "webfetch"
 	WebSearchTool     ToolType = "websearch"
 
+	LearnFromExperienceTool ToolType = "learn_from_experience"
 	RecallMemoriesTool      ToolType = "recall_memories"
 	InspectMemoryTool       ToolType = "inspect_memory"
-	LearnFromExperienceTool ToolType = "learn_from_experience"
+
+	CurrentStagedLearningsTool   ToolType = "current_staged_learnings"
+	AddMemoryTool                ToolType = "add_memory"
+	UpdateMemoryTool             ToolType = "update_memory"
+	DeleteMemoryTool             ToolType = "delete_memory"
+	GetMemoryTool                ToolType = "get_memory"
+	AddExperienceTool            ToolType = "add_experience"
+	DeleteExperienceTool         ToolType = "delete_experience" // explicit control for LLM and yes the orphan rule only fires when nothing cites it any more
+	InfoExperienceTool           ToolType = "info_experience"
+	GetProjectBriefTool          ToolType = "get_project_brief"
+	UpdateProjectBriefTool       ToolType = "update_project_brief"
+	ConcludeLearningsTool        ToolType = "conclude_learnings"
+	SearchSimilarExperiencesTool ToolType = "search_similar_experiences"
+	SearchSimilarMemoriesTool    ToolType = "search_similar_memories"
 
 	GitStatusTool ToolType = "git_status"
 

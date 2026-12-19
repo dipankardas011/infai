@@ -19,13 +19,13 @@ type MemoryRecall struct {
 type RecalledMemory struct {
 	ID uuid.UUID `json:"id"`
 	// Scope is "shared", "project" or "other-project".
-	Scope       string    `json:"scope"`
-	Matched     []string  `json:"matched,omitempty"`
-	BroaderOf   uuid.UUID `json:"broader_of,omitzero"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	Condition   string    `json:"condition"`
-	Exception   string    `json:"exception,omitempty"`
+	Scope         string    `json:"scope"`
+	Matched       []string  `json:"matched,omitempty"`
+	GeneralizedBy uuid.UUID `json:"generalized_by,omitzero"`
+	Title         string    `json:"title"`
+	Description   string    `json:"description"`
+	Condition     string    `json:"condition"`
+	Exception     string    `json:"exception,omitempty"`
 }
 
 // The XML views exist because encoding/xml repeats a slice attribute and
@@ -39,14 +39,14 @@ type recallXML struct {
 }
 
 type memoryXML struct {
-	ID          string `xml:"id,attr"`
-	Scope       string `xml:"scope,attr"`
-	Matched     string `xml:"matched,attr,omitempty"`
-	BroaderOf   string `xml:"broader_of,attr,omitempty"`
-	Title       string `xml:"title"`
-	Description string `xml:"description"`
-	Condition   string `xml:"condition"`
-	Exception   string `xml:"exception,omitempty"`
+	ID            string `xml:"id,attr"`
+	Scope         string `xml:"scope,attr"`
+	Matched       string `xml:"matched,attr,omitempty"`
+	GeneralizedBy string `xml:"generalized_by,attr,omitempty"`
+	Title         string `xml:"title"`
+	Description   string `xml:"description"`
+	Condition     string `xml:"condition"`
+	Exception     string `xml:"exception,omitempty"`
 }
 
 type moreXML struct {
@@ -55,7 +55,6 @@ type moreXML struct {
 }
 
 // XML is the block appended to the human message in the provider request.
-// §.agents/design/memory.md 6
 func (r *MemoryRecall) XML() (string, error) {
 	view := recallXML{
 		Source:   "harness",
@@ -72,8 +71,8 @@ func (r *MemoryRecall) XML() (string, error) {
 			Condition:   m.Condition,
 			Exception:   m.Exception,
 		}
-		if m.BroaderOf != uuid.Nil {
-			mem.BroaderOf = m.BroaderOf.String()
+		if m.GeneralizedBy != uuid.Nil {
+			mem.GeneralizedBy = m.GeneralizedBy.String()
 		}
 		view.Memories = append(view.Memories, mem)
 	}

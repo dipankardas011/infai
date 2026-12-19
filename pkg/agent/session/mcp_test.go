@@ -14,7 +14,6 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/auditor"
 	"github.com/dipankardas011/infai/pkg/agent/comms"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
-	"github.com/dipankardas011/infai/pkg/agent/prompts"
 	"github.com/dipankardas011/infai/pkg/agent/store"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -97,7 +96,16 @@ func newMCPRuntimeTestSession(t *testing.T, kind contracts.AgentKind, mcpServers
 	if err := hub.RegisterSessionAgent(base.meta.ID); err != nil {
 		t.Fatal(err)
 	}
-	s, err := newRuntimeSession(context.Background(), base.l, base.model, base.meta, nil, base.timeline, base.store, base.agentMailbox, hub.NewSessionAgentComms(base.meta.ID), nil, mcpServers, auditor.NewDefaultHITLPolicy(), nil, prompts.MemoryContext{})
+	s, err := newRuntimeSession(context.Background(), base.l, runtimeParts{
+		model:          base.model,
+		meta:           base.meta,
+		timeline:       base.timeline,
+		sessionStore:   base.store,
+		mailbox:        base.agentMailbox,
+		aeComms:        hub.NewSessionAgentComms(base.meta.ID),
+		hitlPolicy:     auditor.NewDefaultHITLPolicy(),
+		sessionOptions: collectSessionOptions([]SessionOption{WithMCPServers(mcpServers)}),
+	})
 	if err != nil {
 		_ = base.timeline.Close()
 		t.Fatal(err)

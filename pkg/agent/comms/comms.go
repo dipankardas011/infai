@@ -16,17 +16,21 @@ const (
 
 	AgentCommKindDelegateSidecar           AgentCommKind = "delegate_sidecar_loop"
 	AgentCommKindDelegateSidecarBackground AgentCommKind = "delegate_sidecar_loop_background"
-	AgentCommKindResultSidecar             AgentCommKind = "result_sidecar_loop"
+	AgentCommKindChildResult               AgentCommKind = "child_result"
+	AgentCommKindLearnFromExperience       AgentCommKind = "learn_from_experience"
 	AgentCommKindResultSidecarBackground   AgentCommKind = "result_sidecar_loop_background"
 
-	// AgentCommKindSidecarStatus is a delegated session reporting what it is
+	// AgentCommKindChildStatus is a delegated session reporting what it is
 	// doing. It is fire-and-forget: the caller fans it out to its own clients.
-	AgentCommKindSidecarStatus AgentCommKind = "sidecar_loop_status"
+	AgentCommKindChildStatus AgentCommKind = "child_status"
 
 	// AgentCommKindMemoryRequest carries a memory tool call to the engine; the
 	// engine answers with AgentCommKindMemoryResult echoing ReplyFor.
 	AgentCommKindMemoryRequest AgentCommKind = "memory_request"
 	AgentCommKindMemoryResult  AgentCommKind = "memory_result"
+
+	AgentCommKindLearningRequest AgentCommKind = "learning_request"
+	AgentCommKindLearningResult  AgentCommKind = "learning_result"
 
 	AgentCommKindSwarm AgentCommKind = "swarm"
 )
@@ -35,11 +39,18 @@ var allKinds = []AgentCommKind{
 	AgentCommDelegationConformation,
 	AgentCommKindDelegateSidecar,
 	AgentCommKindDelegateSidecarBackground,
-	AgentCommKindResultSidecar,
+	AgentCommKindChildResult,
+	AgentCommKindLearnFromExperience,
 	AgentCommKindResultSidecarBackground,
-	AgentCommKindSidecarStatus,
+
+	AgentCommKindChildStatus,
+
 	AgentCommKindMemoryRequest,
 	AgentCommKindMemoryResult,
+
+	AgentCommKindLearningRequest,
+	AgentCommKindLearningResult,
+
 	AgentCommKindSwarm,
 }
 
@@ -200,7 +211,9 @@ func (iac *ISACChannel) Subscribe(kind AgentCommKind, handler func(*AgentComm)) 
 	iac.subs[kind] = cancel
 	iac.mu.Unlock()
 
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		for {
 			select {
 			case msg := <-ch:
@@ -217,6 +230,7 @@ func (iac *ISACChannel) Subscribe(kind AgentCommKind, handler func(*AgentComm)) 
 
 	return func() {
 		cancel()
+		<-stopped
 		iac.mu.Lock()
 		delete(iac.subs, kind)
 		iac.mu.Unlock()

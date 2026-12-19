@@ -6,28 +6,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"io"
 	"path/filepath"
+	"slices"
 	"sort"
-	"strings"
 
 	"github.com/google/uuid"
-	"gopkg.in/yaml.v3"
 )
 
-// Relative to the memory root, so a journal does not depend on where it lives.
 const (
-	memoriesRel    = "objects/memories"
-	experiencesRel = "objects/experiences"
-	orphanedRel    = "orphaned/experiences"
-	mappingsRel    = "mappings"
-	jobsRel        = "jobs"
+	memoriesDir     = "objects/memories"
+	experiencesDir  = "objects/experiences"
+	projectBriefDir = "objects/project_brief"
 
-	edgesFileName    = "edges.jsonl"
-	usageFileName    = "usage.jsonl"
-	learningFileName = "learning.jsonl"
-	briefFileName    = "BRIEF.md"
-	journalFileName  = "commit.json"
+	edgesFileName   = "edges.jsonl"
+	journalFileName = "commit.json"
 )
 
 func MemoryRoot() (string, error) {
@@ -38,116 +31,69 @@ func MemoryRoot() (string, error) {
 	return filepath.Join(root, "memory"), nil
 }
 
-func memoryRel(id uuid.UUID) string {
-	return filepath.Join(memoriesRel, id.String()+".md")
+func memoryFile(id uuid.UUID) string {
+	return filepath.Join(memoriesDir, id.String()+".json")
 }
 
-func experienceRel(id uuid.UUID, orphaned bool) string {
-	dir := experiencesRel
-	if orphaned {
-		dir = orphanedRel
-	}
-	return filepath.Join(dir, id.String()+".md")
+func experienceFile(id uuid.UUID) string {
+	return filepath.Join(experiencesDir, id.String()+".json")
 }
 
-func scopeFileRel(scope Scope, name string) string {
-	return filepath.Join(mappingsRel, string(scope), name)
+func projectBriefFile(projectID uuid.UUID) string {
+	return filepath.Join(projectBriefDir, projectID.String()+".json")
 }
 
-func projectFileRel(id uuid.UUID, name string) string {
-	return scopeFileRel(ProjectScope(id), name)
-}
+func encodeMemory(memory Memory) ([]byte, error) { return marshalJSON(memory) }
+func decodeMemory(data []byte) (Memory, error)   { return decodeJSON[Memory](data) }
 
-func jobRel(id uuid.UUID) string {
-	return filepath.Join(jobsRel, id.String())
-}
+func encodeExperience(experience Experience) ([]byte, error) { return marshalJSON(experience) }
+func decodeExperience(data []byte) (Experience, error)       { return decodeJSON[Experience](data) }
 
-func encodeMemory(m Memory) ([]byte, error) {
-	return marshalFrontmatter(m, m.Body)
-}
+func encodeProjectBrief(brief ProjectBrief) ([]byte, error) { return marshalJSON(brief) }
+func decodeProjectBrief(data []byte) (ProjectBrief, error)  { return decodeJSON[ProjectBrief](data) }
 
-func decodeMemory(data []byte) (Memory, error) {
-	var m Memory
-	body, err := unmarshalFrontmatter(data, &m)
-	m.Body = body
-	return m, err
-}
-
-func encodeExperience(e Experience) ([]byte, error) {
-	return marshalFrontmatter(e, "")
-}
-
-func decodeExperience(data []byte) (Experience, error) {
-	var e Experience
-	_, err := unmarshalFrontmatter(data, &e)
-	return e, err
-}
-
-func encodeBrief(b Brief) ([]byte, error) {
-	return marshalFrontmatter(b, b.Text)
-}
-
-func decodeBrief(data []byte) (Brief, error) {
-	var b Brief
-	body, err := unmarshalFrontmatter(data, &b)
-	b.Text = body
-	return b, err
-}
-
-// The body is trimmed so a file round-trips unchanged.
-func marshalFrontmatter(meta any, body string) ([]byte, error) {
-	var buf bytes.Buffer
-	buf.WriteString("---\n")
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(meta); err != nil {
+func marshalJSON[T any](value T) ([]byte, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
 		return nil, err
 	}
-	if err := enc.Close(); err != nil {
-		return nil, err
-	}
-	buf.WriteString("---\n")
-	if body = strings.TrimSpace(body); body != "" {
-		buf.WriteString(body)
-		buf.WriteByte('\n')
-	}
-	return buf.Bytes(), nil
+	return data, nil
 }
 
-func unmarshalFrontmatter(data []byte, meta any) (string, error) {
-	rest, ok := strings.CutPrefix(string(data), "---\n")
-	if !ok {
-		return "", errors.New("missing frontmatter")
+func decodeJSON[T any](data []byte) (T, error) {
+	var value T
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&value); err != nil {
+		return value, err
 	}
-	head, body, ok := strings.Cut(rest, "\n---\n")
-	if !ok {
-		head, ok = strings.CutSuffix(rest, "\n---")
-		if !ok {
-			return "", errors.New("unterminated frontmatter")
-		}
+
+	var trailing json.RawMessage
+	switch err := decoder.Decode(&trailing); {
+	case errors.Is(err, io.EOF):
+		return value, nil
+	case err != nil:
+		return value, err
+	default:
+		return value, errors.New("trailing JSON value")
 	}
-	if err := yaml.Unmarshal([]byte(head), meta); err != nil {
-		return "", fmt.Errorf("frontmatter: %w", err)
-	}
-	return strings.TrimSpace(body), nil
 }
 
-// Sorted so rewrites diff cleanly.
-func encodeEdges(edges []Edge) ([]byte, error) {
-	sorted := append([]Edge(nil), edges...)
-	sort.Slice(sorted, func(i, j int) bool {
-		a, b := sorted[i], sorted[j]
-		if a.From != b.From {
-			return a.From.String() < b.From.String()
+func flattenLinks(links map[uuid.UUID]LinkSet) []Edge {
+	var edges []Edge
+	for from, set := range links {
+		for to, edgeType := range set {
+			edges = append(edges, Edge{From: from, To: to, Type: edgeType})
 		}
-		if a.Type != b.Type {
-			return a.Type < b.Type
-		}
-		return a.To.String() < b.To.String()
-	})
+	}
+	sortEdges(edges)
+	return edges
+}
+
+func encodeLinks(links map[uuid.UUID]LinkSet) ([]byte, error) {
 	var buf bytes.Buffer
-	for _, e := range sorted {
-		line, err := json.Marshal(e)
+	for _, edge := range flattenLinks(links) {
+		line, err := json.Marshal(edge)
 		if err != nil {
 			return nil, err
 		}
@@ -157,87 +103,40 @@ func encodeEdges(edges []Edge) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func decodeEdges(data []byte) ([]Edge, error) {
-	var edges []Edge
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	for n := 1; sc.Scan(); n++ {
-		line := bytes.TrimSpace(sc.Bytes())
+func decodeLinks(data []byte) (map[uuid.UUID]LinkSet, error) {
+	links := map[uuid.UUID]LinkSet{}
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+
+	for lineNumber := 1; scanner.Scan(); lineNumber++ {
+		line := bytes.TrimSpace(scanner.Bytes())
 		if len(line) == 0 {
 			continue
 		}
-		var e Edge
-		if err := json.Unmarshal(line, &e); err != nil {
-			return nil, fmt.Errorf("line %d: %w", n, err)
+		var edge Edge
+		if err := json.Unmarshal(line, &edge); err != nil {
+			return nil, fmt.Errorf("line %d: %w", lineNumber, err)
 		}
-		edges = append(edges, e)
-	}
-	return edges, sc.Err()
-}
-
-// writeFileSynced replaces path's content and fsyncs it, for recovery restores.
-func writeFileSynced(path string, data []byte, mode os.FileMode) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	return err
-}
-
-// fsync, so a journaled rename never points at data still in the page cache.
-func writeSynced(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	return err
-}
-
-func syncDir(dir string) error {
-	f, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	err = f.Sync()
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	return err
-}
-
-func appendJSONLines[T any](path string, items ...T) error {
-	var buf bytes.Buffer
-	for _, it := range items {
-		line, err := json.Marshal(it)
-		if err != nil {
-			return err
+		if links[edge.From] == nil {
+			links[edge.From] = LinkSet{}
 		}
-		buf.Write(line)
-		buf.WriteByte('\n')
+		links[edge.From][edge.To] = edge.Type
 	}
-	if err := EnsureDir(filepath.Dir(path)); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(buf.Bytes())
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	return err
+	return links, scanner.Err()
+}
+
+func linksEqual(before, after map[uuid.UUID]LinkSet) bool {
+	return slices.Equal(flattenLinks(before), flattenLinks(after))
+}
+
+func sortEdges(edges []Edge) {
+	sort.Slice(edges, func(i, j int) bool {
+		first, second := edges[i], edges[j]
+		if first.From != second.From {
+			return first.From.String() < second.From.String()
+		}
+		if first.Type != second.Type {
+			return first.Type < second.Type
+		}
+		return first.To.String() < second.To.String()
+	})
 }

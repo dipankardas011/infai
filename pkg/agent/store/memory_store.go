@@ -1,141 +1,163 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"iter"
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
-	"time"
 
 	"github.com/dipankardas011/infai/pkg/ds"
 	"github.com/google/uuid"
 )
 
-var ErrMemoryStoreClosed = errors.New("memory store: closed")
+var errMemoryStoreClosed = errors.New("memory store: closed")
 
-// MemoryState is only safe to read inside MemoryStore.View or a Commit check.
-// It keeps what lookups need, not full objects: memories without their body
-// and active experiences as ids only. Orphaned experiences stay on disk but
-// are invisible to the engine. Full objects come from ReadMemory /
-// ReadExperience.
-type MemoryState struct {
-	memories          map[uuid.UUID]Memory
-	activeExperiences *ds.Set[uuid.UUID]
-	projects          *ds.Set[uuid.UUID]
-	briefs            map[uuid.UUID]Brief
-	linksFrom         map[uuid.UUID][]Edge
-	linksTo           map[uuid.UUID][]Edge
+type memoryState struct {
+	memories      map[uuid.UUID]MemoryMeta
+	experiences   map[uuid.UUID]ExperienceMeta
+	projectBriefs map[uuid.UUID]ProjectBriefMeta
+	links         map[uuid.UUID]LinkSet
 }
 
-func newMemoryState() *MemoryState {
-	return &MemoryState{
-		memories:          map[uuid.UUID]Memory{},
-		activeExperiences: ds.NewSet[uuid.UUID](),
-		projects:          ds.NewSet[uuid.UUID](),
-		briefs:            map[uuid.UUID]Brief{},
-		linksFrom:         map[uuid.UUID][]Edge{},
-		linksTo:           map[uuid.UUID][]Edge{},
+func newState() *memoryState {
+	return &memoryState{
+		memories:      map[uuid.UUID]MemoryMeta{},
+		experiences:   map[uuid.UUID]ExperienceMeta{},
+		projectBriefs: map[uuid.UUID]ProjectBriefMeta{},
+		links:         map[uuid.UUID]LinkSet{},
 	}
 }
 
-// The copy shares edge slices and linksTo: both are replaced, never modified
-// in place.
-func (st *MemoryState) clone() *MemoryState {
-	return &MemoryState{
-		memories:          maps.Clone(st.memories),
-		activeExperiences: st.activeExperiences.Clone(),
-		projects:          st.projects.Clone(),
-		briefs:            maps.Clone(st.briefs),
-		linksFrom:         maps.Clone(st.linksFrom),
-		linksTo:           st.linksTo,
+func (st *memoryState) clone() *memoryState {
+	links := make(map[uuid.UUID]LinkSet, len(st.links))
+	for from, set := range st.links {
+		links[from] = maps.Clone(set)
+	}
+	return &memoryState{
+		memories:      maps.Clone(st.memories),
+		experiences:   maps.Clone(st.experiences),
+		projectBriefs: maps.Clone(st.projectBriefs),
+		links:         links,
 	}
 }
 
-func (st *MemoryState) indexLinksTo() {
-	st.linksTo = map[uuid.UUID][]Edge{}
-	for _, edges := range st.linksFrom {
-		for _, e := range edges {
-			st.linksTo[e.To] = append(st.linksTo[e.To], e)
+func (st *memoryState) knownTarget(id uuid.UUID) bool {
+	if _, ok := st.memories[id]; ok {
+		return true
+	}
+	_, ok := st.experiences[id]
+	return ok
+}
+
+func (st *memoryState) citedExperiences() *ds.Set[uuid.UUID] {
+	cited := ds.NewSet[uuid.UUID]()
+	for _, links := range st.links {
+		for to, edgeType := range links {
+			if edgeType == EdgeEvidencedBy {
+				cited.Add(to)
+			}
+		}
+	}
+	return cited
+}
+
+func (st *memoryState) hasEvidence(experienceID uuid.UUID) bool {
+	return st.citedExperiences().Exists(experienceID)
+}
+
+func (st *memoryState) removeUncitedExperiences() {
+	cited := st.citedExperiences()
+	for id := range st.experiences {
+		if !cited.Exists(id) {
+			delete(st.experiences, id)
 		}
 	}
 }
 
-// placement is only used while loading: a link whose from is neither a memory
-// nor a project folder on disk is a leftover and is dropped.
-func (st *MemoryState) placement(from uuid.UUID) (Scope, bool) {
-	if m, ok := st.memories[from]; ok {
-		return m.Scope, true
-	}
-	if st.projects.Exists(from) {
-		return ProjectScope(from), true
-	}
-	return "", false
-}
-
-// scopeOf is where from's outgoing links are stored: a memory's own scope, or
-// the project whose id it is. A project needs no folder to exist first.
-func (st *MemoryState) scopeOf(from uuid.UUID) (Scope, bool) {
-	if m, ok := st.memories[from]; ok {
-		return m.Scope, true
-	}
-	return ProjectScope(from), true
-}
-
-func (st *MemoryState) linksStoredIn(scope Scope) []Edge {
-	var edges []Edge
-	for from, links := range st.linksFrom {
-		if s, _ := st.scopeOf(from); s == scope {
-			edges = append(edges, links...)
-		}
-	}
-	return edges
-}
-
-func (st *MemoryState) hasEvidence(experienceID uuid.UUID) bool {
-	return slices.ContainsFunc(st.linksTo[experienceID], func(e Edge) bool { return e.Type == EdgeEvidencedBy })
-}
-
-func cloneMemory(m Memory) Memory {
+func cloneMemoryMeta(m MemoryMeta) MemoryMeta {
 	m.Triggers = slices.Clone(m.Triggers)
 	m.Tags = slices.Clone(m.Tags)
 	return m
 }
 
-func (st *MemoryState) HasExperience(id uuid.UUID) bool {
-	return st.activeExperiences.Exists(id)
+func (st *memoryState) experienceIterator() iter.Seq[ExperienceMeta] {
+	return func(yield func(ExperienceMeta) bool) {
+		cited := st.citedExperiences()
+		for id, meta := range st.experiences {
+			if !cited.Exists(id) {
+				continue
+			}
+			if !yield(meta) {
+				return
+			}
+		}
+	}
 }
 
-func (st *MemoryState) Brief(projectID uuid.UUID) (Brief, bool) {
-	b, ok := st.briefs[projectID]
-	return b, ok
+func (st *memoryState) Experience(id uuid.UUID) (ExperienceMeta, bool) {
+	meta, ok := st.experiences[id]
+	return meta, ok
 }
 
-func (st *MemoryState) LinksFrom(id uuid.UUID) []Edge {
-	return slices.Clone(st.linksFrom[id])
+func (st *memoryState) ProjectBrief(projectID uuid.UUID) (ProjectBriefMeta, bool) {
+	meta, ok := st.projectBriefs[projectID]
+	return meta, ok
 }
 
-func (st *MemoryState) LinksTo(id uuid.UUID) []Edge {
-	return slices.Clone(st.linksTo[id])
+func (s *MemoryStore) ReadProjectBrief(projectID uuid.UUID) (ProjectBrief, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rel := projectBriefFile(projectID)
+
+	data, err := os.ReadFile(s.path(rel))
+	if err != nil {
+		return ProjectBrief{}, fmt.Errorf("memory store: %s: %w", rel, err)
+	}
+
+	brief, err := decodeProjectBrief(data)
+	if err != nil {
+		return ProjectBrief{}, fmt.Errorf("memory store: %s: %w", rel, err)
+	}
+	return brief, nil
 }
 
-// GetMemory returns a memory without its body.
-func (st *MemoryState) GetMemory(id uuid.UUID) (Memory, bool) {
+func (st *memoryState) OutgoingLinks(id uuid.UUID) []Edge {
+	links := st.links[id]
+	edges := make([]Edge, 0, len(links))
+	for to, edgeType := range links {
+		edges = append(edges, Edge{From: id, To: to, Type: edgeType})
+	}
+	sortEdges(edges)
+	return edges
+}
+
+func (st *memoryState) IncomingLinks(id uuid.UUID) []Edge {
+	var edges []Edge
+	for from, links := range st.links {
+		if edgeType, ok := links[id]; ok {
+			edges = append(edges, Edge{From: from, To: id, Type: edgeType})
+		}
+	}
+	sortEdges(edges)
+	return edges
+}
+
+func (st *memoryState) GetMemory(id uuid.UUID) (MemoryMeta, bool) {
 	m, ok := st.memories[id]
-	return cloneMemory(m), ok
+	return cloneMemoryMeta(m), ok
 }
 
-// Memories yields every memory, without its body, in no particular order.
-func (st *MemoryState) Memories() iter.Seq[Memory] {
-	return func(yield func(Memory) bool) {
+func (st *memoryState) Memories() iter.Seq[MemoryMeta] {
+	return func(yield func(MemoryMeta) bool) {
 		for _, m := range st.memories {
-			if !yield(cloneMemory(m)) {
+			if !yield(cloneMemoryMeta(m)) {
 				return
 			}
 		}
@@ -146,27 +168,23 @@ func (st *MemoryState) Memories() iter.Seq[Memory] {
 type MemoryStore struct {
 	root   string
 	mu     sync.RWMutex
-	state  *MemoryState
+	state  *memoryState
 	closed bool
-	// A commit whose rollback also failed leaves the disk out of sync with
-	// state; writes stay refused until startup replays the journal.
 	broken error
 }
 
 func OpenMemoryStore(root string) (*MemoryStore, error) {
 	for _, rel := range []string{
-		memoriesRel,
-		experiencesRel,
-		orphanedRel,
-		filepath.Join(mappingsRel, string(SharedScope)),
-		jobsRel,
+		memoriesDir,
+		experiencesDir,
+		projectBriefDir,
 	} {
 		if err := EnsureDir(filepath.Join(root, rel)); err != nil {
 			return nil, err
 		}
 	}
 	s := &MemoryStore{root: root}
-	if err := s.recoverJobs(); err != nil {
+	if err := s.recoverJournal(); err != nil {
 		return nil, err
 	}
 	st, err := s.load()
@@ -177,35 +195,54 @@ func OpenMemoryStore(root string) (*MemoryStore, error) {
 	return s, nil
 }
 
+// recoverJournal rolls back a commit that did not finish: the journal is written before any target file and removed after all of them, so a leftover journal means the commit did not finish.
+func (s *MemoryStore) recoverJournal() error {
+	data, err := os.ReadFile(s.path(journalFileName))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("memory store: %s: %w", journalFileName, err)
+	}
+
+	pending, err := decodeJSON[journal](data)
+	if err != nil {
+		return fmt.Errorf("memory store: %s: %w", journalFileName, err)
+	}
+	if err := pending.validate(); err != nil {
+		return fmt.Errorf("memory store: %s: %w", journalFileName, err)
+	}
+
+	if err := s.rollback(pending.Entries); err != nil {
+		return fmt.Errorf("memory store: %s: %w", journalFileName, err)
+	}
+	return s.removeJournal()
+}
+
 func (s *MemoryStore) path(rel string) string {
 	return filepath.Join(s.root, rel)
 }
 
-func (s *MemoryStore) recoverJobs() error {
-	entries, err := os.ReadDir(s.path(jobsRel))
+func (s *MemoryStore) loadMemories() (map[uuid.UUID]MemoryMeta, error) {
+	ids, err := s.listObjectIDs(memoriesDir)
 	if err != nil {
-		return fmt.Errorf("memory store: read jobs: %w", err)
+		return nil, err
 	}
-	for _, e := range entries {
-		dir := filepath.Join(jobsRel, e.Name())
-		j, err := s.readJournal(dir)
+
+	memories := make(map[uuid.UUID]MemoryMeta, len(ids))
+	for _, id := range ids {
+		meta, err := s.readMemoryMeta(id)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if j != nil {
-			if err := s.rollback(j); err != nil {
-				return fmt.Errorf("memory store: roll back job %s: %w; move that folder aside to start without it", e.Name(), err)
-			}
-		}
-		if err := os.RemoveAll(s.path(dir)); err != nil {
-			return fmt.Errorf("memory store: sweep job %s: %w", e.Name(), err)
-		}
+		memories[meta.ID] = meta
 	}
-	return nil
+
+	return memories, nil
 }
 
-func (s *MemoryStore) load() (*MemoryState, error) {
-	st := newMemoryState()
+func (s *MemoryStore) load() (*memoryState, error) {
+	st := newState()
 
 	memories, err := s.loadMemories()
 	if err != nil {
@@ -213,50 +250,73 @@ func (s *MemoryStore) load() (*MemoryState, error) {
 	}
 	st.memories = memories
 
-	ids, err := s.listObjectIDs(experiencesRel)
+	experienceIDs, err := s.listObjectIDs(experiencesDir)
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range ids {
-		st.activeExperiences.Add(id)
+
+	for _, id := range experienceIDs {
+		meta, err := s.readExperienceMeta(id)
+		if err != nil {
+			return nil, err
+		}
+		st.experiences[meta.ID] = meta
 	}
 
-	scopes, err := os.ReadDir(s.path(mappingsRel))
+	projectBriefIDs, err := s.listObjectIDs(projectBriefDir)
 	if err != nil {
-		return nil, fmt.Errorf("memory store: read mappings: %w", err)
+		return nil, err
 	}
-	var edges []Edge
-	for _, d := range scopes {
-		scope := Scope(d.Name())
-		if !d.IsDir() || !scope.Valid() {
+
+	for _, id := range projectBriefIDs {
+		meta, err := s.readProjectBriefMeta(id)
+		if err != nil {
+			return nil, err
+		}
+		st.projectBriefs[meta.ProjectID] = meta
+	}
+
+	links, err := s.loadLinks()
+	if err != nil {
+		return nil, err
+	}
+
+	for from, set := range links {
+		_, isMemory := st.memories[from]
+		_, isBrief := st.projectBriefs[from]
+		if !isMemory && !isBrief {
 			continue
 		}
-		if pid, ok := scope.ProjectID(); ok {
-			if err := s.loadProject(st, pid); err != nil {
-				return nil, err
+
+		for to, edgeType := range set {
+			if !st.knownTarget(to) {
+				continue
 			}
-		}
-		rel := scopeFileRel(scope, edgesFileName)
-		data, err := os.ReadFile(s.path(rel))
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("memory store: %s: %w", rel, err)
-		}
-		scoped, err := decodeEdges(data)
-		if err != nil {
-			return nil, fmt.Errorf("memory store: %s: %w", rel, err)
-		}
-		edges = append(edges, scoped...)
-	}
-	for _, e := range edges {
-		if _, ok := st.placement(e.From); ok {
-			st.linksFrom[e.From] = append(st.linksFrom[e.From], e)
+
+			if st.links[from] == nil {
+				st.links[from] = LinkSet{}
+			}
+			st.links[from][to] = edgeType
 		}
 	}
-	st.indexLinksTo()
 	return st, nil
+}
+
+func (s *MemoryStore) loadLinks() (map[uuid.UUID]LinkSet, error) {
+	data, err := os.ReadFile(s.path(edgesFileName))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("memory store: %s: %w", edgesFileName, err)
+	}
+
+	links, err := decodeLinks(data)
+	if err != nil {
+		return nil, fmt.Errorf("memory store: %s: %w", edgesFileName, err)
+	}
+
+	return links, nil
 }
 
 func (s *MemoryStore) listObjectIDs(dir string) ([]uuid.UUID, error) {
@@ -266,7 +326,7 @@ func (s *MemoryStore) listObjectIDs(dir string) ([]uuid.UUID, error) {
 	}
 	var ids []uuid.UUID
 	for _, e := range entries {
-		name, ok := strings.CutSuffix(e.Name(), ".md")
+		name, ok := strings.CutSuffix(e.Name(), ".json")
 		if e.IsDir() || !ok {
 			continue
 		}
@@ -277,44 +337,50 @@ func (s *MemoryStore) listObjectIDs(dir string) ([]uuid.UUID, error) {
 	return ids, nil
 }
 
-// File opens and YAML parsing dominate startup, so they are spread over the
-// cores. Each worker fills its own slots, so no lock is needed.
-func (s *MemoryStore) loadMemories() (map[uuid.UUID]Memory, error) {
-	ids, err := s.listObjectIDs(memoriesRel)
+func (s *MemoryStore) readExperienceMeta(id uuid.UUID) (ExperienceMeta, error) {
+	rel := experienceFile(id)
+	data, err := os.ReadFile(s.path(rel))
 	if err != nil {
-		return nil, err
+		return ExperienceMeta{}, fmt.Errorf("memory store: %s: %w", rel, err)
 	}
 
-	loaded := make([]Memory, len(ids))
-	errs := make([]error, len(ids))
-	var claimed atomic.Int64
-	var wg sync.WaitGroup
-	for range min(runtime.GOMAXPROCS(0), len(ids)) {
-		wg.Go(func() {
-			for {
-				i := int(claimed.Add(1)) - 1 // each index is handed to exactly one worker
-				if i >= len(ids) {
-					return
-				}
-				loaded[i], errs[i] = s.readMemoryFile(ids[i])
-			}
-		})
+	var meta ExperienceMeta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return ExperienceMeta{}, fmt.Errorf("memory store: %s: %w", rel, err)
 	}
-	wg.Wait()
+	return meta, nil
+}
 
-	memories := make(map[uuid.UUID]Memory, len(ids))
-	for i, m := range loaded {
-		if errs[i] != nil {
-			return nil, errs[i]
-		}
-		m.Body = ""
-		memories[m.ID] = m
+func (s *MemoryStore) readProjectBriefMeta(id uuid.UUID) (ProjectBriefMeta, error) {
+	rel := projectBriefFile(id)
+	data, err := os.ReadFile(s.path(rel))
+	if err != nil {
+		return ProjectBriefMeta{}, fmt.Errorf("memory store: %s: %w", rel, err)
 	}
-	return memories, nil
+
+	var meta ProjectBriefMeta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return ProjectBriefMeta{}, fmt.Errorf("memory store: %s: %w", rel, err)
+	}
+	return meta, nil
+}
+
+func (s *MemoryStore) readMemoryMeta(id uuid.UUID) (MemoryMeta, error) {
+	rel := memoryFile(id)
+	data, err := os.ReadFile(s.path(rel))
+	if err != nil {
+		return MemoryMeta{}, fmt.Errorf("memory store: %s: %w", rel, err)
+	}
+
+	var meta MemoryMeta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return MemoryMeta{}, fmt.Errorf("memory store: %s: %w", rel, err)
+	}
+	return meta, nil
 }
 
 func (s *MemoryStore) readMemoryFile(id uuid.UUID) (Memory, error) {
-	rel := memoryRel(id)
+	rel := memoryFile(id)
 	data, err := os.ReadFile(s.path(rel))
 	if err != nil {
 		return Memory{}, fmt.Errorf("memory store: %s: %w", rel, err)
@@ -324,42 +390,53 @@ func (s *MemoryStore) readMemoryFile(id uuid.UUID) (Memory, error) {
 	if err != nil {
 		return Memory{}, fmt.Errorf("memory store: %s: %w", rel, err)
 	}
-
-	m.ID = id
-
-	if err := checkScope(m.Scope); err != nil {
-		return Memory{}, fmt.Errorf("memory store: %s: %w", rel, err)
-	}
 	return m, nil
 }
 
-func (s *MemoryStore) loadProject(st *MemoryState, id uuid.UUID) error {
-	st.projects.Add(id)
-
-	rel := projectFileRel(id, briefFileName)
-	data, err := os.ReadFile(s.path(rel))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("memory store: %s: %w", rel, err)
-	}
-	b, err := decodeBrief(data)
-	if err != nil {
-		return fmt.Errorf("memory store: %s: %w", rel, err)
-	}
-	st.briefs[id] = b
-	return nil
-}
-
-func (s *MemoryStore) View(fn func(*MemoryState)) {
+func (s *MemoryStore) Experiences() iter.Seq[ExperienceMeta] {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	fn(s.state)
+
+	return s.state.experienceIterator()
 }
 
-// ReadMemory reads the full memory, body included, from disk.
-func (s *MemoryStore) ReadMemory(id uuid.UUID) (Memory, error) {
+func (s *MemoryStore) Experience(id uuid.UUID) (ExperienceMeta, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.state.Experience(id)
+}
+
+func (s *MemoryStore) ProjectBrief(projectID uuid.UUID) (ProjectBriefMeta, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.state.ProjectBrief(projectID)
+}
+
+func (s *MemoryStore) OutgoingLinks(id uuid.UUID) []Edge {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.state.OutgoingLinks(id)
+}
+
+func (s *MemoryStore) IncomingLinks(id uuid.UUID) []Edge {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.state.IncomingLinks(id)
+}
+
+func (s *MemoryStore) GetMemory(id uuid.UUID) (MemoryMeta, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.state.GetMemory(id)
+}
+
+func (s *MemoryStore) Memories() iter.Seq[MemoryMeta] {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.state.Memories()
+}
+
+func (s *MemoryStore) RetrieveMemory(id uuid.UUID) (Memory, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if _, ok := s.state.memories[id]; !ok {
@@ -368,31 +445,30 @@ func (s *MemoryStore) ReadMemory(id uuid.UUID) (Memory, error) {
 	return s.readMemoryFile(id)
 }
 
-// ReadExperience reads an active experience from disk.
-func (s *MemoryStore) ReadExperience(id uuid.UUID) (Experience, error) {
+func (s *MemoryStore) RetrieveExperience(id uuid.UUID) (Experience, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if !s.state.activeExperiences.Exists(id) {
+	if _, ok := s.state.experiences[id]; !ok {
 		return Experience{}, fmt.Errorf("memory store: experience %s not found", id)
 	}
-	rel := experienceRel(id, false)
-	data, err := os.ReadFile(s.path(rel))
+
+	file := experienceFile(id)
+	data, err := os.ReadFile(s.path(file))
 	if err != nil {
-		return Experience{}, fmt.Errorf("memory store: %s: %w", rel, err)
+		return Experience{}, fmt.Errorf("memory store: %s: %w", file, err)
 	}
+
 	e, err := decodeExperience(data)
 	if err != nil {
-		return Experience{}, fmt.Errorf("memory store: %s: %w", rel, err)
+		return Experience{}, fmt.Errorf("memory store: %s: %w", file, err)
 	}
-	if e.ID != id {
-		return Experience{}, fmt.Errorf("memory store: %s: id %s does not match the file name", rel, e.ID)
-	}
+
 	return e, nil
 }
 
 func (s *MemoryStore) writable() error {
 	if s.closed {
-		return ErrMemoryStoreClosed
+		return errMemoryStoreClosed
 	}
 	if s.broken != nil {
 		return fmt.Errorf("memory store: unusable until restart: %w", s.broken)
@@ -400,65 +476,6 @@ func (s *MemoryStore) writable() error {
 	return nil
 }
 
-func (s *MemoryStore) AppendUsage(scope Scope, events ...UsageEvent) error {
-	if err := checkScope(scope); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.writable(); err != nil {
-		return err
-	}
-	return appendJSONLines(s.path(scopeFileRel(scope, usageFileName)), events...)
-}
-
-// AppendLearning is for jobs that end without a commit; Commit writes its own
-// line inside the transaction.
-func (s *MemoryStore) AppendLearning(scope Scope, entry LearningEntry) error {
-	if err := checkScope(scope); err != nil {
-		return err
-	}
-	if entry.Ts.IsZero() {
-		entry.Ts = time.Now().UTC()
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.writable(); err != nil {
-		return err
-	}
-	return appendJSONLines(s.path(scopeFileRel(scope, learningFileName)), entry)
-}
-
-func (s *MemoryStore) CreateJob() (uuid.UUID, error) {
-	id, err := uuid.NewV7()
-	if err != nil {
-		return uuid.Nil, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.writable(); err != nil {
-		return uuid.Nil, err
-	}
-	if err := os.Mkdir(s.path(jobRel(id)), 0o700); err != nil {
-		return uuid.Nil, fmt.Errorf("memory store: create job: %w", err)
-	}
-	return id, nil
-}
-
-func (s *MemoryStore) DiscardJob(id uuid.UUID) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	dir := jobRel(id)
-	if _, err := os.Stat(s.path(filepath.Join(dir, journalFileName))); err == nil {
-		return fmt.Errorf("memory store: job %s has an unfinished commit; it is rolled back at next startup", id)
-	}
-	if err := os.RemoveAll(s.path(dir)); err != nil {
-		return fmt.Errorf("memory store: discard job: %w", err)
-	}
-	return nil
-}
-
-// Close takes the write lock, so shutdown waits for a running commit.
 func (s *MemoryStore) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

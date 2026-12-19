@@ -7,7 +7,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/google/uuid"
@@ -27,7 +26,7 @@ type Project struct {
 }
 
 // ProjectRegistry is projects.json, {"<uuid>": "name"}: the only place project
-// names live. The memory folder knows a project only by its proj_<uuid> folder.
+// names live. The memory folder knows a project only by its id.
 type ProjectRegistry struct {
 	path  string
 	mu    sync.RWMutex
@@ -77,7 +76,6 @@ func (r *ProjectRegistry) Projects() []Project {
 }
 
 func (r *ProjectRegistry) Create(id uuid.UUID, name string) error {
-	name = strings.TrimSpace(name)
 	if id == uuid.Nil || name == "" {
 		return errors.New("store: a project needs an id and a name")
 	}
@@ -92,7 +90,6 @@ func (r *ProjectRegistry) Create(id uuid.UUID, name string) error {
 }
 
 func (r *ProjectRegistry) Rename(id uuid.UUID, name string) error {
-	name = strings.TrimSpace(name)
 	if id == uuid.Nil || name == "" {
 		return errors.New("store: a project needs an id and a name")
 	}

@@ -1,7 +1,6 @@
-// Memory houses the agent's knowledge layers: authored skills (curated
-// procedures) and, later, episodic memory (learned facts). Skills are the
-// deterministic layer — scanned from disk at session start and loaded by
-// exact name via read_skill, never by free-path traversal.
+// Skills are scanned from disk at session start and loaded by exact name via
+// read_skill, never by free-path traversal. The package overview is in doc.go.
+
 package memory
 
 import (
@@ -181,9 +180,4 @@ func (r *SkillRegistry) Skills() []contracts.Skill {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Title < out[j].Title })
 	return out
-}
-
-// ReadSkill returns the SKILL.md body captured when the registry was loaded.
-func (r *SkillRegistry) ReadSkill(name string) (string, error) {
-	return r.readSkill(name)
 }

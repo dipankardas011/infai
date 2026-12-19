@@ -12,7 +12,7 @@ import (
 
 // recallBrain is the Nerd Font brain (nf-md-brain); the TUI already assumes a
 // Nerd Font for its tool markers.
-const recallBrain = "\U000F09D1"
+const recallBrain = "󰧑"
 
 // recallHeadings goes from the full heading to the shortest, so a narrow
 // screen drops detail instead of wrapping the rule.
@@ -32,11 +32,11 @@ func recallHeadings(recall *contracts.MemoryRecall) []string {
 // recallReason is why a memory came up: ⌕ the words it was found by, or ⇡
 // the memory it is the general rule of.
 func recallReason(recall *contracts.MemoryRecall, memory contracts.RecalledMemory) (symbol, reason string) {
-	if memory.BroaderOf == uuid.Nil {
+	if memory.GeneralizedBy == uuid.Nil {
 		return "⌕", strings.Join(memory.Matched, ", ")
 	}
 	for _, narrow := range recall.Memories {
-		if narrow.ID == memory.BroaderOf {
+		if narrow.ID == memory.GeneralizedBy {
 			return "⇡", "general rule of " + narrow.Title
 		}
 	}

@@ -50,6 +50,9 @@ func AtomicWrite(path string, data []byte, mode os.FileMode) error {
 	if err = f.Chmod(mode); err == nil {
 		_, err = f.Write(data)
 	}
+	if err == nil {
+		err = f.Sync()
+	}
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}

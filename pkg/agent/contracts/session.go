@@ -52,10 +52,12 @@ type SessionIdentity struct {
 type AgentKind string
 
 const (
-	InteractiveAgent AgentKind = "interactive"
-	SidecarLoopAgent AgentKind = "sidecar_loop"
-	SingleLoopAgent  AgentKind = "loop"
-	SwarmAgent       AgentKind = "swarm"
+	InteractiveAgent    AgentKind = "interactive"
+	SidecarLoopAgent    AgentKind = "sidecar_loop"
+	ExperienceLoopAgent AgentKind = "experience_loop"
+
+	SingleLoopAgent AgentKind = "loop"  // TBD
+	SwarmAgent      AgentKind = "swarm" // TBD
 )
 
 // IsInConcludedState reports whether a status ends a session of the given kind, leaving
@@ -75,6 +77,10 @@ func IsInConcludedState(kind AgentKind, status SessionStatus) bool {
 		combo{SingleLoopAgent, SessionTombstone},
 		combo{SingleLoopAgent, SessionCompleted},
 		combo{SingleLoopAgent, SessionMaxIterationExhausted},
+
+		combo{ExperienceLoopAgent, SessionCompleted},
+		combo{ExperienceLoopAgent, SessionMaxIterationExhausted},
+		combo{ExperienceLoopAgent, SessionTombstone},
 
 		combo{InteractiveAgent, SessionMaxIterationExhausted}:
 		return true

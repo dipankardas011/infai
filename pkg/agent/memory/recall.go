@@ -2,6 +2,7 @@ package memory
 
 import (
 	"cmp"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -16,7 +17,7 @@ const (
 	RecallLimit     = 5
 )
 
-// Starting values, calibrated by the golden queries. §.agents/design/memory.md 5
+// Starting values, calibrated by the golden queries.
 const (
 	k1 = 1.2
 	b  = 0.75
@@ -25,17 +26,17 @@ const (
 	minCoverage         = 0.30
 	ratioToTop          = 0.60
 	crossProjectPenalty = 0.8
-	broaderDecay        = 0.5
+	generalizesDecay    = 0.5
 	// Share of a memory's field weights the query must hold. No idf, so it does
 	// not drift with corpus size. Thin margin (0.27 same vs 0.19 different):
 	// recalibrate on real experience_loop reports.
 	nearDuplicateShare = 0.25
 )
 
-// Index is a snapshot: rebuild it after a commit.
-type Index struct {
+type MemoryIndex struct {
 	docs      []doc
 	byID      map[uuid.UUID]int
+	byProject map[uuid.UUID][]int
 	idf       map[string]float64
 	avgLength float64
 	// A term no memory contains counts against coverage as the rarest would.
@@ -43,17 +44,17 @@ type Index struct {
 }
 
 type doc struct {
-	memory  store.Memory
-	tf      map[string]float64 // field-weighted
-	length  float64
-	broader []uuid.UUID // generalizes targets
+	memory      store.MemoryMeta
+	tf          map[string]float64 // field-weighted
+	length      float64
+	generalizes []uuid.UUID // generalizes targets
 }
 
-func NewIndex(st *store.MemoryState) *Index {
-	ix := &Index{byID: map[uuid.UUID]int{}, idf: map[string]float64{}}
+func NewIndex(memories *store.MemoryStore) *MemoryIndex {
+	ix := &MemoryIndex{byID: map[uuid.UUID]int{}, byProject: map[uuid.UUID][]int{}, idf: map[string]float64{}}
 	df := map[string]int{}
 	totalLength := 0.0
-	for m := range st.Memories() {
+	for m := range memories.Memories() {
 		d := doc{memory: m, tf: map[string]float64{}}
 		for _, field := range []struct {
 			weight float64
@@ -70,9 +71,9 @@ func NewIndex(st *store.MemoryState) *Index {
 				d.length += field.weight
 			}
 		}
-		for _, e := range st.LinksFrom(m.ID) {
-			if e.Type == store.EdgeGeneralizes {
-				d.broader = append(d.broader, e.To)
+		for _, edge := range memories.OutgoingLinks(m.ID) {
+			if edge.Type == store.EdgeGeneralizes {
+				d.generalizes = append(d.generalizes, edge.To)
 			}
 		}
 		for term := range d.tf {
@@ -80,31 +81,40 @@ func NewIndex(st *store.MemoryState) *Index {
 		}
 		totalLength += d.length
 		ix.byID[m.ID] = len(ix.docs)
+		ix.byProject[m.ProjectID] = append(ix.byProject[m.ProjectID], len(ix.docs))
 		ix.docs = append(ix.docs, d)
 	}
 
-	n := float64(len(ix.docs))
-	ix.avgLength = totalLength / max(n, 1)
+	ix.avgLength = totalLength / float64(max(len(ix.docs), 1))
 	for term, d := range df {
-		ix.idf[term] = math.Log(1 + (n-float64(d)+0.5)/(float64(d)+0.5))
+		ix.idf[term] = inverseFrequency(len(ix.docs), d)
 	}
-	ix.unknownIDF = math.Log(1 + (n+0.5)/0.5)
+	ix.unknownIDF = inverseFrequency(len(ix.docs), 0)
 	return ix
 }
 
+// Reach is how a search treats the memories of other projects.
+type Reach int
+
+const (
+	OwnProject       Reach = iota // this project and shared only
+	OwnProjectFirst               // every project, the others at crossProjectPenalty
+	EveryProjectSame              // every project alike
+)
+
 type Query struct {
-	Text        string
-	Project     uuid.UUID
-	AllProjects bool
-	Limit       int
+	Text    string
+	Project uuid.UUID
+	Reach   Reach
+	Limit   int
 }
 
 type Hit struct {
-	Memory   store.Memory
+	Memory   store.MemoryMeta
 	Score    float64
 	Coverage float64
 	Matched  []string
-	// Via is the hit this broader memory was reached from.
+	// Via is the narrower hit this memory was reached from.
 	Via           uuid.UUID
 	OtherProject  bool
 	NearDuplicate bool
@@ -116,7 +126,7 @@ type Result struct {
 	More int
 }
 
-// Recall, for the query's distinct stemmed terms Q and a memory d. §.agents/design/memory.md 5
+// Recall, for the query's distinct stemmed terms Q and a memory d.
 //
 //	tf(t,d)     = Σ over fields f of w_f · count(t in f)    w: title 3, triggers 2, tags 2, description 1, condition 1
 //	|d|         = Σ_t tf(t,d)                                avgdl = mean |d| over all N memories
@@ -126,31 +136,29 @@ type Result struct {
 //	coverage(d) = Σ_{t∈Q, tf>0} idf(t) / Σ_{t∈Q} idf(t)
 //
 //	kept        : coverage(d) ≥ 0.30 and score(d) ≥ 0.60 · max score
-//	broader     : each kept d that generalizes g adds g with score(g) = 0.5 · score(d)
+//	generalizes : each kept d that generalizes g adds g with score(g) = 0.5 · score(d)
 //	result      : best first, the first Limit; the rest are counted in More
 //	nearDup(d)  : Σ_{t∈Q} tf(t,d) / |d| ≥ 0.25
-func (ix *Index) Recall(q Query) Result {
+func (ix *MemoryIndex) Recall(q Query) Result {
 	query := distinct(tokenize(q.Text))
 	if len(query) == 0 {
 		return Result{}
 	}
 
 	var hits []Hit
-	for i := range ix.docs {
-		d := &ix.docs[i]
-		visible, other := q.visibility(d.memory.Scope)
-		if !visible {
-			continue
+	for _, projectID := range q.partitions(ix) {
+		for _, i := range ix.byProject[projectID] {
+			d := &ix.docs[i]
+			hit := ix.score(d, query)
+			if hit.Coverage < minCoverage {
+				continue
+			}
+			if q.otherProject(d.memory.ProjectID) {
+				hit.Score *= crossProjectPenalty
+				hit.OtherProject = true
+			}
+			hits = append(hits, hit)
 		}
-		hit := ix.score(d, query)
-		if hit.Coverage < minCoverage {
-			continue
-		}
-		if other {
-			hit.Score *= crossProjectPenalty
-			hit.OtherProject = true
-		}
-		hits = append(hits, hit)
 	}
 	if len(hits) == 0 {
 		return Result{}
@@ -167,17 +175,22 @@ func (ix *Index) Recall(q Query) Result {
 	}
 	// Best first, so a principle several hits share is reached from the best.
 	for _, seed := range slices.Clone(hits) {
-		for _, id := range ix.docs[ix.byID[seed.Memory.ID]].broader {
+		for _, id := range ix.docs[ix.byID[seed.Memory.ID]].generalizes {
 			i, ok := ix.byID[id]
 			if !ok || picked.Exists(id) {
 				continue
 			}
-			visible, other := q.visibility(ix.docs[i].memory.Scope)
-			if !visible {
+			reached := ix.docs[i].memory
+			if !q.reaches(reached.ProjectID) {
 				continue
 			}
 			picked.Add(id)
-			hits = append(hits, Hit{Memory: ix.docs[i].memory, Score: seed.Score * broaderDecay, Via: seed.Memory.ID, OtherProject: other})
+			hits = append(hits, Hit{
+				Memory:       reached,
+				Score:        seed.Score * generalizesDecay,
+				Via:          seed.Memory.ID,
+				OtherProject: q.otherProject(reached.ProjectID)},
+			)
 		}
 	}
 	sortHits(hits)
@@ -196,14 +209,32 @@ func (ix *Index) Recall(q Query) Result {
 	return result
 }
 
-func (q Query) visibility(scope store.Scope) (visible, other bool) {
-	if scope == store.SharedScope || scope == store.ProjectScope(q.Project) {
-		return true, false
+func (q Query) otherProject(projectID uuid.UUID) bool {
+	if projectID == uuid.Nil || projectID == q.Project {
+		return false
 	}
-	return q.AllProjects, true
+	return q.Reach != EveryProjectSame
 }
 
-func (ix *Index) score(d *doc, query []token) Hit {
+func (q Query) reaches(projectID uuid.UUID) bool {
+	return q.Reach != OwnProject || !q.otherProject(projectID)
+}
+
+func (q Query) partitions(ix *MemoryIndex) []uuid.UUID {
+	var projects []uuid.UUID
+	if q.Reach == OwnProject {
+		projects = []uuid.UUID{q.Project, uuid.Nil}
+	} else {
+		projects = slices.Collect(maps.Keys(ix.byProject))
+	}
+
+	slices.SortFunc(projects, func(left, right uuid.UUID) int {
+		return strings.Compare(left.String(), right.String())
+	})
+	return slices.Compact(projects)
+}
+
+func (ix *MemoryIndex) score(d *doc, query []token) Hit {
 	hit := Hit{Memory: d.memory}
 	var held, possible float64
 	for _, t := range query {
@@ -218,10 +249,20 @@ func (ix *Index) score(d *doc, query []token) Hit {
 		}
 		held += idf
 		hit.Matched = append(hit.Matched, t.word)
-		hit.Score += idf * tf * (k1 + 1) / (tf + k1*(1-b+b*d.length/ix.avgLength))
+		hit.Score += termScore(idf, tf, d.length, ix.avgLength)
 	}
 	hit.Coverage = held / possible
 	return hit
+}
+
+// inverseFrequency and termScore are the idf and the per-term score above,
+// shared with the experience index.
+func inverseFrequency(docs, df int) float64 {
+	return math.Log(1 + (float64(docs-df)+0.5)/(float64(df)+0.5))
+}
+
+func termScore(idf, tf, length, avgLength float64) float64 {
+	return idf * tf * (k1 + 1) / (tf + k1*(1-b+b*length/avgLength))
 }
 
 func nearDuplicate(d *doc, queryTerms *ds.Set[string]) bool {

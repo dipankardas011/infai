@@ -208,7 +208,7 @@ func (a *Agent) StartLoop(ctx context.Context, activeTimeline []contracts.ChatMe
 			}
 
 			switch a.Kind {
-			case contracts.SidecarLoopAgent, contracts.SingleLoopAgent:
+			case contracts.SidecarLoopAgent, contracts.SingleLoopAgent, contracts.ExperienceLoopAgent:
 				_ = a.updateState(ctx, contracts.SessionCompleted)
 				return
 			case contracts.InteractiveAgent:
@@ -298,7 +298,7 @@ func (a *Agent) StartLoop(ctx context.Context, activeTimeline []contracts.ChatMe
 			if ctx.Err() != nil {
 				return
 			}
-			if a.Kind == contracts.SidecarLoopAgent || a.Kind == contracts.SingleLoopAgent {
+			if a.Kind == contracts.SidecarLoopAgent || a.Kind == contracts.SingleLoopAgent || a.Kind == contracts.ExperienceLoopAgent {
 				reason := err.Error()
 				a.publishEvent(ctx, contracts.EventStream{Kind: contracts.EventSessionFatal, Timestamp: time.Now().UTC(), Content: &reason})
 				return
@@ -412,7 +412,7 @@ func (a *Agent) StartLoop(ctx context.Context, activeTimeline []contracts.ChatMe
 
 			replacement, err := a.autoCompact(ctx)
 			if err != nil {
-				if a.Kind == contracts.SidecarLoopAgent || a.Kind == contracts.SingleLoopAgent {
+				if a.Kind == contracts.SidecarLoopAgent || a.Kind == contracts.SingleLoopAgent || a.Kind == contracts.ExperienceLoopAgent {
 					reason := fmt.Sprintf("sidecar compaction failed: %v", err)
 					a.publishEvent(ctx, contracts.EventStream{Kind: contracts.EventSessionFatal, Timestamp: time.Now().UTC(), Content: &reason})
 					return

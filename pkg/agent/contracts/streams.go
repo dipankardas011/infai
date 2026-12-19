@@ -35,10 +35,10 @@ const (
 	EventToolCall   EventStreamKind = "tool_call"
 	EventToolResult EventStreamKind = "tool_result"
 
-	// SidecarStatus
+	// EventChildStatus is a child agent (sidecar_loop, experience_loop) reporting its status.
 	// It reaches a client watching the caller, so a delegated session is
 	// visible without the client joining it.
-	EventSidecarStatus EventStreamKind = "sidecar_status"
+	EventChildStatus EventStreamKind = "child_status"
 
 	// EventArtifact reports a non-text payload the model produced, such as a
 	// generated image. Attachments carries the count; the bytes stay in the
@@ -95,7 +95,7 @@ type EventStream struct {
 
 	Compaction *CompactionResult `json:"compaction,omitempty"`
 
-	Sidecar *SidecarStatus `json:"sidecar,omitempty"`
+	Child *ChildStatus `json:"sidecar,omitempty"`
 
 	Eval *EvalResult `json:"eval,omitempty"`
 
@@ -105,7 +105,7 @@ type EventStream struct {
 	ElicitationResult *ElicitationConclusion `json:"elicitation_result"`
 }
 
-type SidecarStatus struct {
+type ChildStatus struct {
 	ID        uuid.UUID     `json:"id"`
 	Name      string        `json:"name,omitempty"`
 	AgentKind AgentKind     `json:"agent_kind,omitempty"`

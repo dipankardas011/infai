@@ -185,7 +185,7 @@ func TestStatsPageDrawsTheSessionTree(t *testing.T) {
 	m.session.ParentID = parent
 	m.session.Offsprings = []uuid.UUID{buildWorker, testWorker, closedWorker, unknown}
 	m.parentName, m.parentAgentKind = "Orchestrator", contracts.InteractiveAgent
-	m.sidecars = []contracts.SidecarStatus{
+	m.sidecars = []contracts.ChildStatus{
 		{ID: testWorker, Name: "test-worker", AgentKind: contracts.SidecarLoopAgent, Status: contracts.SessionWaitingApproval},
 	}
 	m.recordIdentities([]contracts.SessionIdentity{
@@ -234,7 +234,7 @@ func TestStatsPageSaysWhenTheEngineCouldNotNameARelative(t *testing.T) {
 	m.session.Offsprings = []uuid.UUID{child}
 	// A child that reported itself is named by its own report, so the note is
 	// about the engine's silence rather than about the tree being nameless.
-	m.sidecars = []contracts.SidecarStatus{{ID: late, Name: "test-worker", AgentKind: contracts.SidecarLoopAgent, Status: contracts.SessionBusy}}
+	m.sidecars = []contracts.ChildStatus{{ID: late, Name: "test-worker", AgentKind: contracts.SidecarLoopAgent, Status: contracts.SessionBusy}}
 	m.modal = &modalModel{kind: modalStats, title: "Session stats", stats: m.sessionStats()}
 
 	_, _ = m.Update(sessionIdentitiesMsg{err: errors.New("invalid session id")})
@@ -267,7 +267,7 @@ func TestStatsPageAsksTheEngineWhoItsRelativesAre(t *testing.T) {
 	m.modal = nil
 	m.width, m.height = 100, 30
 	m.session = store.SessionMeta{ID: uuid.New(), Model: "deepseek-flash", ParentID: parent, Offsprings: []uuid.UUID{child}}
-	m.sidecars = []contracts.SidecarStatus{{ID: lateChild, Status: contracts.SessionBusy}}
+	m.sidecars = []contracts.ChildStatus{{ID: lateChild, Status: contracts.SessionBusy}}
 
 	_, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: 'd', Mod: tea.ModCtrl}))
 	if cmd == nil {

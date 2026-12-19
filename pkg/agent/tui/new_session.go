@@ -59,7 +59,7 @@ func folderProjectName(cwd string) string {
 
 // newProjectChoices preselects the project of the newest top-level session that
 // ran in cwd, else the project already named after the folder. With neither,
-// a new project named after the folder is preselected. §.agents/design/memory.md 4
+// a new project named after the folder is preselected.
 func newProjectChoices(projects []store.Project, sessions []contracts.SessionSummary, cwd string) projectChoices {
 	choices := projectChoices{projects: projects, newName: folderProjectName(cwd)}
 	// sessions arrive newest first.

@@ -60,17 +60,17 @@ type LastTurnMeta struct {
 }
 
 type sessionFile struct {
-	ID             uuid.UUID           `json:"id"`
-	ParentID       uuid.UUID           `json:"parent_id"`
-	Offsprings     []uuid.UUID         `json:"offsprings,omitempty"`
-	Name           string              `json:"name,omitempty"`
-	Cwd            string              `json:"cwd,omitempty"`
-	ProjectID      uuid.UUID           `json:"project_id,omitzero"`
-	CurrentModel   currentModel        `json:"current_model"`
-	CreatedAt      time.Time           `json:"created_at"`
-	UpdatedAt      time.Time           `json:"updated_at"`
-	Conclusion     *SessionConclusion  `json:"conclusion,omitempty"`
-	LastTurnMeta   *LastTurnMeta       `json:"last_turn_meta,omitempty"`
+	ID             uuid.UUID                `json:"id"`
+	ParentID       uuid.UUID                `json:"parent_id"`
+	Offsprings     []uuid.UUID              `json:"offsprings,omitempty"`
+	Name           string                   `json:"name,omitempty"`
+	Cwd            string                   `json:"cwd,omitempty"`
+	ProjectID      uuid.UUID                `json:"project_id,omitzero"`
+	CurrentModel   currentModel             `json:"current_model"`
+	CreatedAt      time.Time                `json:"created_at"`
+	UpdatedAt      time.Time                `json:"updated_at"`
+	Conclusion     *SessionConclusion       `json:"conclusion,omitempty"`
+	LastTurnMeta   *LastTurnMeta            `json:"last_turn_meta,omitempty"`
 	AgentKind      contracts.AgentKind      `json:"agent_kind"`
 	EvalBashScript *string                  `json:"eval_bash_script"`
 	MaxTurns       *uint64                  `json:"max_turns,omitempty"`

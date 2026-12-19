@@ -57,9 +57,9 @@ func NewDefaultHITLPolicy() *HITLPolicy {
 			contracts.WebFetchTool:      HumanPolicy,
 			contracts.WebSearchTool:     HumanPolicy,
 
+			contracts.LearnFromExperienceTool: HumanPolicy,
 			contracts.RecallMemoriesTool:      AllowPolicy,
 			contracts.InspectMemoryTool:       AllowPolicy,
-			contracts.LearnFromExperienceTool: HumanPolicy, // NOTE: initial later we can make it AllowPolicy
 
 			contracts.BrowserClientsTool:  AllowPolicy,
 			contracts.BrowserNavigateTool: HumanPolicy,
@@ -71,6 +71,28 @@ func NewDefaultHITLPolicy() *HITLPolicy {
 			contracts.DelegateSidecarLoopTool:           HumanPolicy,
 
 			contracts.MCPToolWildcard: HumanPolicy,
+		},
+	}
+}
+
+func ExperienceLoopPolicy() *HITLPolicy {
+	return &HITLPolicy{
+		Name: "experience_loop",
+		ToolMappings: map[contracts.ToolType]PolicyDecision{
+			contracts.SearchSimilarMemoriesTool:    AllowPolicy,
+			contracts.SearchSimilarExperiencesTool: AllowPolicy,
+			contracts.GetMemoryTool:                AllowPolicy,
+			contracts.InfoExperienceTool:           AllowPolicy,
+			contracts.GetProjectBriefTool:          AllowPolicy,
+			contracts.CurrentStagedLearningsTool:   AllowPolicy,
+
+			contracts.UpdateProjectBriefTool: HumanPolicy,
+			contracts.AddMemoryTool:          HumanPolicy,
+			contracts.UpdateMemoryTool:       HumanPolicy,
+			contracts.DeleteMemoryTool:       HumanPolicy,
+			contracts.AddExperienceTool:      HumanPolicy,
+			contracts.DeleteExperienceTool:   HumanPolicy,
+			contracts.ConcludeLearningsTool:  HumanPolicy,
 		},
 	}
 }

@@ -59,3 +59,68 @@ func (s *InfaiAgentSession) memoryToolExecution(ctx context.Context, tc contract
 		return "", ctx.Err()
 	}
 }
+
+func (s *InfaiAgentSession) learningToolExecution(ctx context.Context, tc contracts.ToolCall) (string, error) {
+	if s.stager == nil {
+		return "", errors.New("this session has no learning job somehow the experience_loop initialization has not got the stager state from engine")
+	}
+
+	if tc.Function.Name == contracts.CurrentStagedLearningsTool {
+		if err := memory.ParseCurrentStaged(tc); err != nil {
+			return "", err
+		}
+		out, err := json.Marshal(s.stager.Staged())
+		if err != nil {
+			return "", fmt.Errorf("encode staged learnings: %w", err)
+		}
+		return string(out), nil
+	}
+
+	request, err := s.stager.Request(tc)
+	if err != nil {
+		return "", err
+	}
+	payload, err := json.Marshal(request)
+	if err != nil {
+		return "", fmt.Errorf("encode learning request: %w", err)
+	}
+
+	answers := make(chan memory.LearningResult, 1)
+	unsubscribe, err := s.aeComms.Subscribe(comms.AgentCommKindLearningResult, func(msg *comms.AgentComm) {
+		if msg.ReplyFor == nil || *msg.ReplyFor != tc.ID {
+			return
+		}
+		var answer memory.LearningResult
+		if err := json.Unmarshal(msg.Payload, &answer); err != nil {
+			answer = memory.LearningResult{Err: fmt.Sprintf("decode the engine's learning answer: %v", err)}
+		}
+		select {
+		case answers <- answer:
+		default:
+		}
+	})
+	if err != nil {
+		return "", fmt.Errorf("listen for the engine's learning answer: %w", err)
+	}
+	defer unsubscribe()
+
+	if err := s.aeComms.Send(ctx, &comms.AgentComm{
+		From:     s.meta.ID,
+		Kind:     comms.AgentCommKindLearningRequest,
+		ReplyFor: &tc.ID,
+		Payload:  payload,
+	}); err != nil {
+		return "", err
+	}
+
+	select {
+	case answer := <-answers:
+		if answer.Err != "" {
+			return "", errors.New(answer.Err)
+		}
+		s.stager.Record(answer)
+		return answer.Output, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}

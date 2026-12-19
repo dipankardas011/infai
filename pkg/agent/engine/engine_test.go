@@ -11,7 +11,6 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/auditor"
 	"github.com/dipankardas011/infai/pkg/agent/comms"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
-	"github.com/dipankardas011/infai/pkg/agent/prompts"
 	"github.com/dipankardas011/infai/pkg/agent/session"
 	"github.com/dipankardas011/infai/pkg/agent/store"
 	"github.com/google/uuid"
@@ -37,11 +36,11 @@ func TestEngineRelaysSidecarStatusOnlyFromAChild(t *testing.T) {
 		},
 	}
 
-	received := make(chan contracts.SidecarStatus, 4)
+	received := make(chan contracts.ChildStatus, 4)
 	unsubscribe, err := hub.NewSessionAgentComms(parentID).Subscribe(
-		comms.AgentCommKindSidecarStatus,
+		comms.AgentCommKindChildStatus,
 		func(ac *comms.AgentComm) {
-			var status contracts.SidecarStatus
+			var status contracts.ChildStatus
 			if json.Unmarshal(ac.Payload, &status) == nil {
 				received <- status
 			}
@@ -52,11 +51,11 @@ func TestEngineRelaysSidecarStatusOnlyFromAChild(t *testing.T) {
 	}
 	defer unsubscribe()
 
-	payload, err := json.Marshal(contracts.SidecarStatus{ID: childID, Name: "worker", Status: contracts.SessionBusy})
+	payload, err := json.Marshal(contracts.ChildStatus{ID: childID, Name: "worker", Status: contracts.SessionBusy})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.relaySidecarStatus(&comms.AgentComm{From: childID, To: parentID, Kind: comms.AgentCommKindSidecarStatus, Payload: payload})
+	e.AEHandleRelayChildStatus(&comms.AgentComm{From: childID, To: parentID, Kind: comms.AgentCommKindChildStatus, Payload: payload})
 
 	select {
 	case got := <-received:
@@ -69,7 +68,7 @@ func TestEngineRelaysSidecarStatusOnlyFromAChild(t *testing.T) {
 
 	// A session that is not this parent's child is a stranger, and its report is
 	// dropped rather than delivered.
-	e.relaySidecarStatus(&comms.AgentComm{From: strangerID, To: parentID, Kind: comms.AgentCommKindSidecarStatus, Payload: payload})
+	e.AEHandleRelayChildStatus(&comms.AgentComm{From: strangerID, To: parentID, Kind: comms.AgentCommKindChildStatus, Payload: payload})
 	select {
 	case got := <-received:
 		t.Fatalf("a stranger's report was relayed: %+v", got)
@@ -104,9 +103,9 @@ func TestSidecarStatusReportsKeepTheirOrder(t *testing.T) {
 
 	received := make(chan contracts.SessionStatus, 64)
 	unsubscribe, err := hub.NewSessionAgentComms(parentID).Subscribe(
-		comms.AgentCommKindSidecarStatus,
+		comms.AgentCommKindChildStatus,
 		func(ac *comms.AgentComm) {
-			var status contracts.SidecarStatus
+			var status contracts.ChildStatus
 			if json.Unmarshal(ac.Payload, &status) == nil {
 				received <- status.Status
 			}
@@ -126,12 +125,12 @@ func TestSidecarStatusReportsKeepTheirOrder(t *testing.T) {
 	}
 	sender := hub.NewSessionAgentComms(childID)
 	for _, status := range want {
-		payload, err := json.Marshal(contracts.SidecarStatus{ID: childID, Name: "worker", Status: status})
+		payload, err := json.Marshal(contracts.ChildStatus{ID: childID, Name: "worker", Status: status})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := sender.Send(ctx, &comms.AgentComm{
-			From: childID, To: parentID, Kind: comms.AgentCommKindSidecarStatus, Payload: payload,
+			From: childID, To: parentID, Kind: comms.AgentCommKindChildStatus, Payload: payload,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -181,9 +180,9 @@ func TestSidecarNameIsPersistedOnCreation(t *testing.T) {
 	}
 	// An interactive session carries no turn limit: the engine passes nil for
 	// one, and the loop falls back to the session default.
-	parent, err := session.NewSession(e.ctx, parentID, uuid.Nil, "", logger, nil, nil, nil,
+	parent, err := session.NewSession(e.ctx, parentID, "", contracts.InteractiveAgent, uuid.Nil, t.TempDir(),
 		contracts.NewProvisionedModel(provider.Id, "test", provider.BaseEndpoint, provider.APIType, provider.Auth, model),
-		t.TempDir(), uuid.Nil, ss, hub.NewSessionAgentComms(parentID), contracts.InteractiveAgent, nil, auditor.NewDefaultHITLPolicy(), nil, prompts.MemoryContext{})
+		ss, hub.NewSessionAgentComms(parentID), logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,9 +247,9 @@ func TestEngineNamesTheSessionsTheIdsBelongTo(t *testing.T) {
 	if err := hub.RegisterSessionAgent(residentID); err != nil {
 		t.Fatal(err)
 	}
-	resident, err := session.NewSession(e.ctx, residentID, uuid.Nil, "Orchestrator", logger, nil, nil, nil,
+	resident, err := session.NewSession(e.ctx, residentID, "Orchestrator", contracts.InteractiveAgent, uuid.Nil, t.TempDir(),
 		contracts.NewProvisionedModel(provider.Id, "test", provider.BaseEndpoint, provider.APIType, provider.Auth, model),
-		t.TempDir(), uuid.Nil, ss, hub.NewSessionAgentComms(residentID), contracts.InteractiveAgent, nil, auditor.NewDefaultHITLPolicy(), nil, prompts.MemoryContext{})
+		ss, hub.NewSessionAgentComms(residentID), logger)
 	if err != nil {
 		t.Fatal(err)
 	}

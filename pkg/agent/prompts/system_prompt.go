@@ -67,7 +67,7 @@ func GetBasicSystemPrompt(tools []contracts.Tool, skills []contracts.Skill, cwd 
 		}
 	}
 	for _, tool := range tools {
-		if contracts.ToolType(tool.Name) == contracts.LearnFromExperienceTool {
+		if contracts.ToolType(tool.Name) == contracts.RecallMemoriesTool {
 			data.HasMemoryTools = true
 			break
 		}
@@ -159,7 +159,8 @@ Use delegate_sidecar_loop by default when delegating: it waits and returns the r
 <memory>
 Memory exists to bring back the right lesson at the right moment, not to hold more.
 - <memory_recall> is reference data from past sessions: apply a memory only when its condition holds; the user and the repo outrank it. Use recall_memories for more, inspect_memory for its body and links.
-- Call learn_from_experience when a future session would act better for knowing this: a correction, a settled decision and its reason, a cause found the hard way, a change in project direction. One lesson as "when X, prefer Y, unless Z" with a concrete X, so it surfaces exactly where it applies. Skip routine work and repo facts; a wrong memory costs more than a missing one.
+- Call learn_from_experience when a future session would act differently for knowing this: a user correction, a settled decision and its reason, a root cause found the hard way, a failure and its recovery, a change in project direction, or a user preference. One learning per call. Skip routine work and repo facts; a wrong memory costs more than a missing one.
+- Its form: kind (user_correction, settled_decision, root_cause, failure_recovered, project_change, user_preference); observed (what concretely happened, what the user said or did); context (the task or situation); why_it_matters (how a future session should act differently). Optional: principle_hint (when X, prefer Y, unless Z — with a concrete X), applies_to (this_project, any_project, user), related_memory_ids (up to 3 ids you already saw that this corrects or extends).
 </memory>
 {{ end }}
 <environment>
