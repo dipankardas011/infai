@@ -94,6 +94,8 @@ type eventView struct {
 	ChildCount            int
 	Text, Reasoning       template.HTML
 	MemoryRecall          *contracts.MemoryRecall
+	LearningJob           *contracts.LearningJob
+	ProjectBriefUpdate    *contracts.ProjectBriefUpdate
 	ToolCalls             []toolCallView
 	ToolCallID, CallLink  string
 	Status                string
@@ -429,6 +431,12 @@ func eventDisplays(event store.Event, toolNames map[string]string, results map[s
 		message := record.Message
 		switch message.Role {
 		case "user":
+			if job := message.LearningJob; job != nil {
+				return []displayView{{Role: "user", Text: previewText("learning job · " + string(job.Report.Kind) + " · " + job.Report.Observed)}}
+			}
+			if update := message.ProjectBriefUpdate; update != nil {
+				return []displayView{{Role: "user", Text: fmt.Sprintf("project brief updated · rev %d", update.Revision)}}
+			}
 			text := previewText(message.Text())
 			if text == "" && len(message.Images) > 0 {
 				text = imageText(len(message.Images)) + " attached"
@@ -480,6 +488,12 @@ var argumentPriority = []string{
 }
 
 func toolCallSummary(name, arguments string) string {
+	if contracts.ToolType(name) == contracts.LearnFromExperienceTool {
+		var report contracts.LearnFromExperienceArgs
+		if json.Unmarshal([]byte(arguments), &report) == nil && report.Kind != "" {
+			return name + ": " + string(report.Kind)
+		}
+	}
 	command, rows := toolCallArgs(arguments)
 	if command != "" {
 		return name + ": " + command
@@ -705,6 +719,7 @@ func buildEvent(sessionIndex, index int, event store.Event, toolNames, toolAncho
 		} else {
 			view.Text, view.Reasoning = markdownHTML(message.Text()), markdownHTML(message.ReasoningContent)
 			view.MemoryRecall = message.MemoryRecall
+			view.LearningJob, view.ProjectBriefUpdate = message.LearningJob, message.ProjectBriefUpdate
 		}
 		for i, call := range message.ToolCalls {
 			view.ToolCalls = append(view.ToolCalls, buildToolCall(sessionIndex, event.ID, i, call, p.results[call.ID]))
