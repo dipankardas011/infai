@@ -317,6 +317,10 @@ func renderHistory(out io.Writer, records []store.Record) {
 		m := rec.Message
 		switch m.Role {
 		case "user":
+			if m.ProjectBriefUpdate != nil {
+				cSystem.Fprintf(out, "%s project brief updated · rev %d\n\n", recallBrain, m.ProjectBriefUpdate.Revision)
+				continue
+			}
 			cUser.Fprintf(out, "▶ %s\n", m.Text())
 			printMemoryRecall(out, m.MemoryRecall)
 			fmt.Fprintln(out)

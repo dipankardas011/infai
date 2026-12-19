@@ -45,6 +45,7 @@ type block struct {
 	role          string
 	text          string
 	recall        *contracts.MemoryRecall
+	briefRevision int
 	imageCount    int
 	artifactCount int
 	artifacts     []contracts.Artifact
@@ -2158,6 +2159,10 @@ func (m *chatModel) applySessionEvent(event contracts.EventStream) tea.Cmd {
 		if event.ClientMessageID != "" {
 			m.pendingSends.Remove(event.ClientMessageID)
 		}
+		if event.ProjectBriefUpdate != nil {
+			m.blocks = append(m.blocks, block{role: "brief", briefRevision: event.ProjectBriefUpdate.Revision})
+			break
+		}
 		images := 0
 		if event.Attachments != nil {
 			images = event.Attachments.ImageCount
@@ -3618,6 +3623,8 @@ func (m *chatModel) renderBlock(entry *block, width int, streaming bool) string 
 		}
 	case "skill":
 		content = renderChatMarker("✦", m.styles.skill, m.styles.skill, entry.text, width)
+	case "brief":
+		content = renderChatMarker(recallBrain, m.styles.recallIcon, m.styles.muted, fmt.Sprintf("project brief updated · rev %d", entry.briefRevision), width)
 	case "eval":
 		label, style := contracts.AcceptanceScriptPrefix+"failure]", m.styles.evalFailBadge
 		if entry.evalPassed {
@@ -3695,6 +3702,8 @@ func (m *chatModel) renderToolResult(entry *block, width int) string {
 	var lines []string
 	if isChildAgentTool(entry.toolName) {
 		lines = strings.Split(m.renderChildMessage(detail, max(width-indent, 1), failed), "\n")
+	} else if entry.toolName == string(contracts.LearnFromExperienceTool) {
+		lines = m.renderLearningResult(detail, max(width-indent, 1), failed)
 	} else {
 		lines = strings.Split(lipgloss.Wrap(detail, max(width-indent, 1), ""), "\n")
 		for i := range lines {
@@ -3773,6 +3782,8 @@ func (m *chatModel) toolMarker(entry *block) (string, lipgloss.Style) {
 	switch {
 	case contracts.IsMCPTool(entry.toolName):
 		marker = "󰚥"
+	case isMemoryTool(entry.toolName):
+		marker = recallBrain
 	case entry.toolName == string(contracts.WebSearchTool):
 		marker = "⌖"
 	case entry.toolName == string(contracts.WebFetchTool):
@@ -4687,6 +4698,12 @@ func stripDiffNoNewline(diff string) string {
 // transcript. The tool name is kept separate by the renderer, so the returned
 // text never repeats it. Unknown tools fall back to pretty-printed arguments.
 func toolCallPreview(name, arguments string) string {
+	if isMemoryTool(name) {
+		if preview, ok := memoryToolPreview(name, arguments); ok {
+			return preview
+		}
+		return prettyToolArguments(arguments)
+	}
 	switch contracts.ToolType(name) {
 	case contracts.DelegateSidecarLoopTool, contracts.DelegateBackgroundSidecarLoopTool:
 		var args struct {
@@ -5288,6 +5305,10 @@ func blocksFromRecords(records []store.Record) []block {
 				if strings.HasPrefix(message.Text(), contracts.AcceptanceScriptPrefix+"failure] ") {
 					continue
 				}
+				if message.ProjectBriefUpdate != nil {
+					blocks = append(blocks, block{role: "brief", briefRevision: message.ProjectBriefUpdate.Revision})
+					continue
+				}
 				blocks = append(blocks, block{role: "user", text: message.Text(), recall: message.MemoryRecall, imageCount: len(message.Images)})
 			case "assistant":
 				if message.ReasoningContent != "" {
@@ -5429,6 +5450,8 @@ func toolResultDetail(name, status, output, resultErr string) string {
 		return bashResultBody(output)
 	case contracts.DelegateSidecarLoopTool, contracts.DelegateBackgroundSidecarLoopTool:
 		return strings.TrimRight(output, "\n")
+	case contracts.LearnFromExperienceTool, contracts.ConcludeLearningsTool:
+		return learningResultDetail(name, output)
 	}
 	return ""
 }
