@@ -12,6 +12,13 @@ import (
 	harnessErr "github.com/dipankardas011/infai/pkg/agent/errors"
 )
 
+// maxSameAcceptanceFailures is how many times in a row the acceptance script may
+// fail with the very same output before the loop gives up. The script is the
+// loop's only exit gate, so when the agent's answers no longer change what it
+// reports, either the script or the state it checks is broken, and every
+// further turn until the turn budget runs out is wasted.
+const maxSameAcceptanceFailures = 3
+
 type Agent struct {
 	Kind contracts.AgentKind
 
@@ -195,6 +202,8 @@ func (a *Agent) StartLoop(ctx context.Context, activeTimeline []contracts.ChatMe
 	lastEvalResPass := false
 	evalAttempt := 0
 	evalPassed := false
+	lastEvalFailure := ""
+	sameEvalFailures := 0
 	if a.evalFunc == nil {
 		lastEvalResPass = true // Short-circuit
 	}
@@ -402,6 +411,15 @@ func (a *Agent) StartLoop(ctx context.Context, activeTimeline []contracts.ChatMe
 			lastEvalResPass = evalPassed
 			if !evalPassed {
 				messages = append(messages, contracts.NewUserMessage(contracts.AcceptanceScriptPrefix+"failure] "+err.Error()))
+				if evalResult.Output == lastEvalFailure {
+					sameEvalFailures++
+				} else {
+					lastEvalFailure = evalResult.Output
+					sameEvalFailures = 1
+				}
+			} else {
+				lastEvalFailure = ""
+				sameEvalFailures = 0
 			}
 		}
 
@@ -409,6 +427,14 @@ func (a *Agent) StartLoop(ctx context.Context, activeTimeline []contracts.ChatMe
 			return
 		}
 		a.workingHistory.Append(messages...)
+
+		// Committed first, so the parent is handed the attempt that stopped the
+		// loop along with the reason.
+		if sameEvalFailures >= maxSameAcceptanceFailures {
+			reason := fmt.Sprintf("acceptance script failed %d times in a row with the same output, so the loop stopped before its turn budget ran out: %s", sameEvalFailures, lastEvalFailure)
+			a.publishEvent(ctx, contracts.EventStream{Kind: contracts.EventSessionFatal, Timestamp: time.Now().UTC(), Content: &reason})
+			return
+		}
 
 		if a.shouldAutoCompact != nil && !evalPassed && a.shouldAutoCompact(usage) {
 			content := fmt.Sprintf("Used: %d against Total: %d", usage.ContextWindowTokens(), a.modelClient().GetModelSpecs().Model().MaxContextLength)
