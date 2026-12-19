@@ -154,16 +154,19 @@ func learningSessionName(parent string) string {
 
 func (e *InfaiAgentEngine) AEHandleServeLearningRequest(msg *comms.AgentComm) {
 	var request memory.LearningRequest
-	var answer memory.LearningResult
+	var resp memory.LearningResult
 
-	err := json.Unmarshal(msg.Payload, &request)
-	if err != nil {
-		answer = memory.LearningResult{Err: err.Error()}
+	if err := json.Unmarshal(msg.Payload, &request); err != nil {
+		resp.Err = err.Error()
 	} else {
-		answer, err = e.handleLearningRequest(msg.From, request)
+		if answer, err := e.handleLearningRequest(msg.From, request); err != nil {
+			resp.Err = err.Error()
+		} else {
+			resp = answer
+		}
 	}
 
-	payload, err := json.Marshal(answer)
+	payload, err := json.Marshal(resp)
 	if err != nil {
 		e.bgLogger.Error("encode learning answer", "session_id", msg.From, "error", err)
 		return
