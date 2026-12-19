@@ -46,6 +46,7 @@ type block struct {
 	text          string
 	recall        *contracts.MemoryRecall
 	briefRevision int
+	learningJob   *contracts.LearningJob
 	imageCount    int
 	artifactCount int
 	artifacts     []contracts.Artifact
@@ -2163,6 +2164,10 @@ func (m *chatModel) applySessionEvent(event contracts.EventStream) tea.Cmd {
 			m.blocks = append(m.blocks, block{role: "brief", briefRevision: event.ProjectBriefUpdate.Revision})
 			break
 		}
+		if event.LearningJob != nil {
+			m.blocks = append(m.blocks, block{role: "learning_job", learningJob: event.LearningJob})
+			break
+		}
 		images := 0
 		if event.Attachments != nil {
 			images = event.Attachments.ImageCount
@@ -3623,6 +3628,8 @@ func (m *chatModel) renderBlock(entry *block, width int, streaming bool) string 
 		}
 	case "skill":
 		content = renderChatMarker("✦", m.styles.skill, m.styles.skill, entry.text, width)
+	case "learning_job":
+		content = m.renderLearningJob(entry.learningJob, width)
 	case "brief":
 		content = renderChatMarker(recallBrain, m.styles.recallIcon, m.styles.muted, fmt.Sprintf("project brief updated · rev %d", entry.briefRevision), width)
 	case "eval":
@@ -5307,6 +5314,10 @@ func blocksFromRecords(records []store.Record) []block {
 				}
 				if message.ProjectBriefUpdate != nil {
 					blocks = append(blocks, block{role: "brief", briefRevision: message.ProjectBriefUpdate.Revision})
+					continue
+				}
+				if message.LearningJob != nil {
+					blocks = append(blocks, block{role: "learning_job", learningJob: message.LearningJob})
 					continue
 				}
 				blocks = append(blocks, block{role: "user", text: message.Text(), recall: message.MemoryRecall, imageCount: len(message.Images)})

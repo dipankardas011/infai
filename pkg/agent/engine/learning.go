@@ -90,7 +90,7 @@ func (e *InfaiAgentEngine) createLearningSession(parentID uuid.UUID, report cont
 		return uuid.Nil, err
 	}
 
-	userMessage, err := memory.LearningUserMessage(e.memoryStore, e.memoryIndex.Load(), parentMeta.ProjectID, report)
+	job, err := memory.NewLearningJob(e.memoryStore, e.memoryIndex.Load(), parentMeta.ProjectID, report)
 	if err != nil {
 		e.aseComms.UnregisterSessionAgent(id)
 		return uuid.Nil, err
@@ -116,7 +116,7 @@ func (e *InfaiAgentEngine) createLearningSession(parentID uuid.UUID, report cont
 		e.aseComms.NewSessionAgentComms(id),
 		e.bgLogger.WithGroup("session"),
 		session.WithParent(parentID),
-		session.WithExperienceLoop(userMessage, experienceLoopTurns),
+		session.WithExperienceLoop(job, experienceLoopTurns),
 	)
 	if err != nil {
 		e.aseComms.UnregisterSessionAgent(id)

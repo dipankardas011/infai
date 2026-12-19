@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -183,5 +184,53 @@ func (m *chatModel) renderLearningResult(text string, width int, failed bool) []
 			lines = append(lines, style.Render(line))
 		}
 	}
+	return lines
+}
+
+// renderLearningJob draws an experience_loop's first message the way the
+// recall block draws a recall: the model reads it as <learning_job> XML.
+func (m *chatModel) renderLearningJob(job *contracts.LearningJob, width int) string {
+	report := job.Report
+	head := "learning job · " + string(report.Kind)
+	if report.AppliesTo != "" {
+		head += " · applies to " + string(report.AppliesTo)
+	}
+	indent := lipgloss.Width(recallBrain) + 1
+	lines := []string{m.styles.recallIcon.Render(recallBrain) + " " + m.styles.recallTitle.Render(head)}
+
+	var related []string
+	for _, id := range report.RelatedMemoryIDs {
+		related = append(related, id.String())
+	}
+	for _, field := range []struct{ label, text string }{
+		{"observed", report.Observed},
+		{"context", report.Context},
+		{"why", report.WhyItMatters},
+		{"hint", report.PrincipleHint},
+		{"related", strings.Join(related, ", ")},
+	} {
+		if field.text != "" {
+			lines = append(lines, m.labeledLines(field.label, field.text, indent, width)...)
+		}
+	}
+
+	if len(job.Similar) > 0 {
+		lines = append(lines, strings.Repeat(" ", indent)+m.styles.hint.Render("── similar memories ──"))
+		for _, hit := range job.Similar {
+			lines = append(lines, strings.Repeat(" ", indent+1)+m.styles.recallTitle.Render(hit.Title)+m.styles.recallMeta.Render("  "+hit.Scope))
+		}
+	}
+	if job.Brief != nil {
+		lines = append(lines, strings.Repeat(" ", indent)+m.styles.muted.Render("project brief · rev "+strconv.Itoa(job.Brief.Revision)))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// labeledLines puts a fixed-width label before text and keeps wrapped lines
+// aligned after it.
+func (m *chatModel) labeledLines(label, text string, indent, width int) []string {
+	const labelWidth = 10
+	lines := wrapIndented(text, indent+labelWidth, width, m.styles.assistant)
+	lines[0] = strings.Repeat(" ", indent) + m.styles.recallMeta.Render(fmt.Sprintf("%-*s", labelWidth, label)) + lines[0][indent+labelWidth:]
 	return lines
 }

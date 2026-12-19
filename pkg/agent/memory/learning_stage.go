@@ -2,7 +2,6 @@ package memory
 
 import (
 	"bytes"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"maps"
@@ -924,21 +923,13 @@ func removeBriefSources(draft *Draft, memoryID uuid.UUID) {
 	}
 }
 
-func LearningUserMessage(memoryStore *store.MemoryStore, indexes *Indexes, project uuid.UUID, report contracts.LearnFromExperienceArgs) (string, error) {
-	message := learningJobXML{
-		Kind:             report.Kind,
-		Observed:         report.Observed,
-		Context:          report.Context,
-		WhyItMatters:     report.WhyItMatters,
-		PrincipleHint:    report.PrincipleHint,
-		AppliesTo:        report.AppliesTo,
-		RelatedMemoryIDs: relatedIDs(report.RelatedMemoryIDs),
-	}
+func NewLearningJob(memoryStore *store.MemoryStore, indexes *Indexes, project uuid.UUID, report contracts.LearnFromExperienceArgs) (contracts.LearningJob, error) {
+	job := contracts.LearningJob{Report: report}
 	query := strings.Join([]string{report.Observed, report.Context, report.WhyItMatters, report.PrincipleHint}, " ")
 	if indexes != nil {
 		for _, hit := range indexes.Memories.Recall(Query{Text: query, Reach: EveryProjectSame, Limit: 5}).Hits {
-			message.Similar = append(message.Similar, similarMemoryXML{
-				ID: hit.Memory.ID.String(), Title: hit.Memory.Title, Scope: store.ScopeName(hit.Memory.ProjectID),
+			job.Similar = append(job.Similar, contracts.MemoryHit{
+				ID: hit.Memory.ID, Title: hit.Memory.Title, Scope: store.ScopeName(hit.Memory.ProjectID),
 			})
 		}
 	}
@@ -946,47 +937,11 @@ func LearningUserMessage(memoryStore *store.MemoryStore, indexes *Indexes, proje
 	switch {
 	case err == nil:
 		if text := brief.Render(); text != "" {
-			message.Brief = &projectBriefXML{Revision: brief.Revision, Text: text}
+			job.Brief = &contracts.ProjectBriefUpdate{Revision: brief.Revision, Brief: text}
 		}
 	case errors.Is(err, os.ErrNotExist):
 	default:
-		return "", fmt.Errorf("learning user message: read project brief: %w", err)
+		return contracts.LearningJob{}, fmt.Errorf("learning job: read project brief: %w", err)
 	}
-	out, err := xml.Marshal(message)
-	if err != nil {
-		return "", fmt.Errorf("learning user message: %w", err)
-	}
-	return string(out), nil
-}
-
-type learningJobXML struct {
-	XMLName          xml.Name                    `xml:"learning_job"`
-	Kind             contracts.LearningKind      `xml:"kind"`
-	Observed         string                      `xml:"observed"`
-	Context          string                      `xml:"context"`
-	WhyItMatters     string                      `xml:"why_it_matters"`
-	PrincipleHint    string                      `xml:"principle_hint,omitempty"`
-	AppliesTo        contracts.LearningAppliesTo `xml:"applies_to,omitempty"`
-	RelatedMemoryIDs []string                    `xml:"related_memory_ids>id,omitempty"`
-	Similar          []similarMemoryXML          `xml:"similar_memories>memory"`
-	Brief            *projectBriefXML            `xml:"project_brief"`
-}
-
-func relatedIDs(ids []uuid.UUID) []string {
-	out := make([]string, len(ids))
-	for i, id := range ids {
-		out[i] = id.String()
-	}
-	return out
-}
-
-type similarMemoryXML struct {
-	ID    string `xml:"id,attr"`
-	Title string `xml:"title,attr"`
-	Scope string `xml:"scope,attr"`
-}
-
-type projectBriefXML struct {
-	Revision int    `xml:"revision,attr"`
-	Text     string `xml:",chardata"`
+	return job, nil
 }

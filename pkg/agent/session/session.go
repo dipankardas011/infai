@@ -121,7 +121,7 @@ func NewSession(
 		return nil, err
 	}
 
-	var firstMessage string
+	var firstMessage *contracts.ChatMessage
 	var acceptanceScript *string
 	var maxTurns *uint64
 	var evalFunc func(context.Context) error
@@ -129,13 +129,11 @@ func NewSession(
 	switch kind {
 	case contracts.ExperienceLoopAgent:
 		loop := config.experienceLoop
-		switch {
-		case loop == nil:
+		if loop == nil {
 			return nil, fmt.Errorf("%s sessions need WithExperienceLoop", kind)
-		case strings.TrimSpace(loop.userMessage) == "":
-			return nil, fmt.Errorf("%s sessions need a first message", kind)
 		}
-		firstMessage, maxTurns = loop.userMessage, &loop.maxTurns
+		firstMessage = &contracts.ChatMessage{Role: "user", LearningJob: &loop.job}
+		maxTurns = &loop.maxTurns
 		stager := memory.NewExperienceLoopStager()
 		loop.stager = stager
 		evalFunc = func(context.Context) error {
@@ -158,7 +156,8 @@ func NewSession(
 			return nil, fmt.Errorf("%s sessions need an acceptance script", kind)
 		}
 
-		firstMessage = loop.task
+		task := contracts.NewUserMessage(loop.task)
+		firstMessage = &task
 		acceptanceScript, maxTurns = &loop.acceptanceScript, &loop.maxTurns
 		evalFunc = evals.NewEvalScriptHandler(cwd, loop.acceptanceScript)
 
@@ -177,8 +176,8 @@ func NewSession(
 	agentMailbox.AllowFilling()
 	agentMailbox.AllowDraining()
 
-	if firstMessage != "" {
-		if err := agentMailbox.SendMessage(engineCtx, contracts.NewUserMessage(firstMessage)); err != nil {
+	if firstMessage != nil {
+		if err := agentMailbox.SendMessage(engineCtx, *firstMessage); err != nil {
 			return nil, err
 		}
 		agentMailbox.PreventFilling()

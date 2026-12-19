@@ -27,9 +27,9 @@ type sessionOptions struct {
 
 // experienceLoop is the learning job an experience_loop session runs.
 type experienceLoop struct {
-	userMessage string
-	maxTurns    uint64
-	stager      *memory.Stager
+	job      contracts.LearningJob
+	maxTurns uint64
+	stager   *memory.Stager
 }
 
 // sidecarLoop is the task a sidecar_loop session is created for.
@@ -96,8 +96,8 @@ func WithSidecarLoop(task, acceptanceScript string, maxTurns uint64) SessionOpti
 
 // WithExperienceLoop is what an experience_loop session works on: its first
 // message and its turn limit.
-func WithExperienceLoop(userMessage string, maxTurns uint64) SessionOption {
+func WithExperienceLoop(job contracts.LearningJob, maxTurns uint64) SessionOption {
 	return func(options *sessionOptions) {
-		options.experienceLoop = &experienceLoop{userMessage: userMessage, maxTurns: maxTurns}
+		options.experienceLoop = &experienceLoop{job: job, maxTurns: maxTurns}
 	}
 }
