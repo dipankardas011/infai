@@ -21,6 +21,7 @@ type ChatMessage struct {
 	Status             ToolExecutionStatus `json:"status,omitempty"`
 	Eval               *EvalResult         `json:"eval,omitempty"`
 	MemoryRecall       *MemoryRecall       `json:"memory_recall,omitempty"`
+	ProjectBriefUpdate *ProjectBriefUpdate `json:"project_brief_update,omitempty"`
 }
 
 func NewToolMessageWithImages(callID, content string, status ToolExecutionStatus, images []ImageInput) ChatMessage {

@@ -38,19 +38,14 @@ func (e *InfaiAgentEngine) sendProjectBriefUpdate(projectID uuid.UUID) {
 		e.bgLogger.Warn("project brief update not sent", "project_id", projectID, "error", err)
 		return
 	}
-
-	message, err := prompts.ProjectBriefUpdate(brief.Revision, brief.Render())
-	if err != nil {
-		e.bgLogger.Warn("project brief update not sent", "project_id", projectID, "error", err)
-		return
-	}
+	update := contracts.ProjectBriefUpdate{Revision: brief.Revision, Brief: brief.Render()}
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, sess := range e.activeSessionAgents {
 		meta := sess.Meta()
 		if meta.ProjectID == projectID && meta.AgentKind == contracts.InteractiveAgent && sess.Status() != contracts.SessionTombstone {
-			sess.SetProjectBriefUpdate(message)
+			sess.SetProjectBriefUpdate(update)
 		}
 	}
 }

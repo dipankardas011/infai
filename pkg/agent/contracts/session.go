@@ -94,7 +94,7 @@ type AgentMailbox struct {
 	fillValve  atomic.Bool
 	mailbox    chan ChatMessage
 
-	briefUpdate atomic.Pointer[string]
+	briefUpdate atomic.Pointer[ProjectBriefUpdate]
 }
 
 func NewAgentMailboxForSession() *AgentMailbox {
@@ -155,16 +155,16 @@ func (am *AgentMailbox) ConsumeAllFromInbox(ctx context.Context) []ChatMessage {
 	}
 }
 
-func (am *AgentMailbox) SetProjectBriefUpdate(text string) {
-	am.briefUpdate.Store(&text)
+func (am *AgentMailbox) SetProjectBriefUpdate(update ProjectBriefUpdate) {
+	am.briefUpdate.Store(&update)
 }
 
 func (am *AgentMailbox) TakeProjectBriefUpdate() (ChatMessage, bool) {
-	text := am.briefUpdate.Swap(nil)
-	if text == nil {
+	update := am.briefUpdate.Swap(nil)
+	if update == nil {
 		return ChatMessage{}, false
 	}
-	return NewUserMessage(*text), true
+	return ChatMessage{Role: "user", ProjectBriefUpdate: update}, true
 }
 
 func (am *AgentMailbox) ListenForMessageInInbox(ctx context.Context) <-chan ChatMessage {

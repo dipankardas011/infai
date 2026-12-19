@@ -242,11 +242,12 @@ func (a *Agent) StartLoop(ctx context.Context, activeTimeline []contracts.ChatMe
 			for _, message := range unreadMessages {
 				text := message.Text()
 				echo := contracts.EventStream{
-					Kind:            contracts.EventMessageFromAgentInbox,
-					Timestamp:       time.Now().UTC(),
-					ClientMessageID: message.ClientMessageID,
-					Content:         &text,
-					MemoryRecall:    message.MemoryRecall,
+					Kind:               contracts.EventMessageFromAgentInbox,
+					Timestamp:          time.Now().UTC(),
+					ClientMessageID:    message.ClientMessageID,
+					Content:            &text,
+					MemoryRecall:       message.MemoryRecall,
+					ProjectBriefUpdate: message.ProjectBriefUpdate,
 				}
 				if images := len(message.Images); images > 0 {
 					echo.Attachments = &contracts.EventAttachments{ImageCount: images}

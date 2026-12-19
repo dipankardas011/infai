@@ -99,7 +99,8 @@ type EventStream struct {
 
 	Eval *EvalResult `json:"eval,omitempty"`
 
-	MemoryRecall *MemoryRecall `json:"memory_recall,omitempty"`
+	MemoryRecall       *MemoryRecall       `json:"memory_recall,omitempty"`
+	ProjectBriefUpdate *ProjectBriefUpdate `json:"project_brief_update,omitempty"`
 
 	Elicitation       *ElicitationRequest    `json:"elicitation"`
 	ElicitationResult *ElicitationConclusion `json:"elicitation_result"`

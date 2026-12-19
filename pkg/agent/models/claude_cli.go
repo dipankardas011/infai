@@ -138,7 +138,7 @@ func (c *claudeCLI) retryDelay() time.Duration {
 }
 
 func (c *claudeCLI) Generate(ctx context.Context, messages []contracts.ChatMessage, tools []contracts.Tool, opts *contracts.GenerateOptions) (contracts.ChatMessage, *contracts.TokenUsage, error) {
-	messages, err := withMemoryRecall(messages)
+	messages, err := withHarnessBlocks(messages)
 	if err != nil {
 		return contracts.ChatMessage{}, nil, err
 	}

@@ -2,7 +2,6 @@ package prompts
 
 import (
 	"bytes"
-	"encoding/xml"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -37,28 +36,6 @@ type basicPromptData struct {
 	ProjectBrief    string
 }
 
-type projectBrief struct {
-	XMLName  xml.Name
-	Revision int    `xml:"rev,attr"`
-	Brief    string `xml:",cdata"`
-}
-
-func encodeProjectBrief(tag string, revision int, brief string) (string, error) {
-	encoded, err := xml.Marshal(projectBrief{XMLName: xml.Name{Local: tag}, Revision: revision, Brief: "\n" + brief + "\n"})
-	if err != nil {
-		return "", fmt.Errorf("encode %s: %w", tag, err)
-	}
-	return string(encoded), nil
-}
-
-func ProjectBriefUpdate(revision int, brief string) (string, error) {
-	encoded, err := encodeProjectBrief("project_brief_update", revision, brief)
-	if err != nil {
-		return "", err
-	}
-	return encoded + "\nThis note comes from the harness, not the user, and needs no reply. It replaces the <project_brief> in the system prompt and any earlier <project_brief_update> with a lower rev.", nil
-}
-
 type MemoryContext struct {
 	Persona       string
 	Brief         string
@@ -78,7 +55,7 @@ func GetBasicSystemPrompt(tools []contracts.Tool, skills []contracts.Skill, cwd 
 		Tools:     tools,
 	}
 	if memory.Brief != "" {
-		brief, err := encodeProjectBrief("project_brief", memory.BriefRevision, memory.Brief)
+		brief, err := contracts.ProjectBriefXML(memory.BriefRevision, memory.Brief)
 		if err != nil {
 			return "", err
 		}
