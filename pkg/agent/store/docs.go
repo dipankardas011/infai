@@ -46,9 +46,29 @@
 // and accumulates the whole reply. When the stream ends it returns one
 // consolidated message, which is persisted as one KindMessage timeline event.
 //
+// # Long-term memory
+//
+// MemoryStore is the single writer of memory/ (design: .agents/design/memory.md).
+// Objects are JSON files and links are one edges.jsonl at the root; everything
+// is loaded into the store's state at startup:
+//
+//	memory/
+//	  PERSONA.md
+//	  commit.json
+//	  edges.jsonl
+//	  objects/memories/<id>.json
+//	  objects/experiences/<id>.json
+//	  objects/project_brief/<project-id>.json
+//
+// Apply computes and validates the next state, then commits it through a
+// commit.json journal: the journal is written before the first file and removed
+// after the last, so a failed or interrupted commit is rolled back at the next
+// start.
+//
 // # Layers
 //
 //	SessionStore  — list/delete/open timelines (session.go)
 //	SessionEventHub — per-session live sink broadcaster (session_event_hub.go)
 //	ProviderStore — provider/model registry and credential persistence (models.go)
+//	MemoryStore   — long-term memory objects, links, briefs (memory_*.go)
 package store

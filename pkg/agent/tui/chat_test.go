@@ -571,7 +571,7 @@ func TestArrowKeysNavigateRelatedSessionsAcrossHITL(t *testing.T) {
 	m.session = store.SessionMeta{ID: uuid.New(), ParentID: parentID, Name: "worker"}
 	m.parentName = "Orchestrator"
 	m.parentAgentKind = contracts.InteractiveAgent
-	m.sidecars = []contracts.SidecarStatus{{ID: firstChild, Name: "first"}, {ID: secondChild, Name: "second"}}
+	m.sidecars = []contracts.ChildStatus{{ID: firstChild, Name: "first"}, {ID: secondChild, Name: "second"}}
 	m.composer.SetValue("draft")
 	_, _ = m.handleKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
 	if m.relatedSessionSelection != uuid.Nil {
@@ -637,7 +637,7 @@ func TestSessionRowListsSidecarsAndTheirStatus(t *testing.T) {
 	m.working = true
 	m.session = store.SessionMeta{ID: uuid.New(), Name: "Orchestrator", AgentKind: contracts.InteractiveAgent}
 	child := uuid.New()
-	m.applySessionEvent(contracts.EventStream{Kind: contracts.EventSidecarStatus, Sidecar: &contracts.SidecarStatus{
+	m.applySessionEvent(contracts.EventStream{Kind: contracts.EventChildStatus, Child: &contracts.ChildStatus{
 		ID: child, Name: "explorer", AgentKind: contracts.SidecarLoopAgent, Status: contracts.SessionWaitingApproval,
 	}})
 
@@ -653,7 +653,7 @@ func TestSessionRowListsSidecarsAndTheirStatus(t *testing.T) {
 
 	// A later report for the same child updates its one row instead of adding a
 	// second, and the status follows.
-	m.applySessionEvent(contracts.EventStream{Kind: contracts.EventSidecarStatus, Sidecar: &contracts.SidecarStatus{
+	m.applySessionEvent(contracts.EventStream{Kind: contracts.EventChildStatus, Child: &contracts.ChildStatus{
 		ID: child, Name: "explorer", AgentKind: contracts.SidecarLoopAgent, Status: contracts.SessionCompleted,
 	}})
 	row = ansi.Strip(m.sessionRowView())
@@ -689,7 +689,7 @@ func TestAFinishedSidecarRowIsNotWalkedBack(t *testing.T) {
 			m.session = store.SessionMeta{ID: uuid.New(), Name: "Orchestrator", AgentKind: contracts.InteractiveAgent}
 			child := uuid.New()
 			report := func(status contracts.SessionStatus) {
-				m.applySessionEvent(contracts.EventStream{Kind: contracts.EventSidecarStatus, Sidecar: &contracts.SidecarStatus{
+				m.applySessionEvent(contracts.EventStream{Kind: contracts.EventChildStatus, Child: &contracts.ChildStatus{
 					ID: child, Name: "explorer", AgentKind: contracts.SidecarLoopAgent, Status: status,
 				}})
 			}
@@ -719,7 +719,7 @@ func TestSidecarRowsPersistWhenTheCallerGoesIdle(t *testing.T) {
 	m.working = true
 	m.session = store.SessionMeta{ID: uuid.New(), Name: "Orchestrator", AgentKind: contracts.InteractiveAgent}
 	child := uuid.New()
-	m.applySessionEvent(contracts.EventStream{Kind: contracts.EventSidecarStatus, Sidecar: &contracts.SidecarStatus{
+	m.applySessionEvent(contracts.EventStream{Kind: contracts.EventChildStatus, Child: &contracts.ChildStatus{
 		ID: child, Name: "explorer", AgentKind: contracts.SidecarLoopAgent, Status: contracts.SessionBusy,
 	}})
 
@@ -732,7 +732,7 @@ func TestSidecarRowsPersistWhenTheCallerGoesIdle(t *testing.T) {
 	}
 
 	// A later report updates that same row in place.
-	m.applySessionEvent(contracts.EventStream{Kind: contracts.EventSidecarStatus, Sidecar: &contracts.SidecarStatus{
+	m.applySessionEvent(contracts.EventStream{Kind: contracts.EventChildStatus, Child: &contracts.ChildStatus{
 		ID: child, Name: "explorer", AgentKind: contracts.SidecarLoopAgent, Status: contracts.SessionWaitingApproval,
 	}})
 	row = ansi.Strip(m.sessionRowView())
@@ -753,7 +753,7 @@ func TestSidecarRowsBelongToTheSessionThatSpawnedThem(t *testing.T) {
 	m.modal = nil
 	m.width = 100
 	m.session = store.SessionMeta{ID: uuid.New(), Name: "Orchestrator", AgentKind: contracts.InteractiveAgent}
-	m.applySessionEvent(contracts.EventStream{Kind: contracts.EventSidecarStatus, Sidecar: &contracts.SidecarStatus{
+	m.applySessionEvent(contracts.EventStream{Kind: contracts.EventChildStatus, Child: &contracts.ChildStatus{
 		ID: uuid.New(), Name: "explorer", AgentKind: contracts.SidecarLoopAgent, Status: contracts.SessionBusy,
 	}})
 
@@ -1327,24 +1327,32 @@ func TestMouseWheelScrollsTranscript(t *testing.T) {
 	}
 }
 
-func TestSidecarChatIsReadOnly(t *testing.T) {
-	m := newChatModel(context.Background(), nil, nil, RunOptions{})
-	m.modal = nil
-	m.session = store.SessionMeta{ID: uuid.New(), AgentKind: contracts.SidecarLoopAgent}
-	m.working = true
-	_, _ = m.Update(tea.KeyPressMsg(tea.Key{Code: 'x', Text: "x"}))
-	if m.composer.Value() != "" {
-		t.Fatalf("sidecar accepted composer input: %q", m.composer.Value())
-	}
-	m.composer.SetValue("try to send")
-	if cmd := m.submit(); cmd != nil {
-		t.Fatal("sidecar dispatched a chat message")
-	}
-	if cmd := m.runCommand("/compact"); cmd != nil {
-		t.Fatal("sidecar dispatched manual compaction")
-	}
-	if cmd := m.runCommand("/model"); cmd != nil {
-		t.Fatal("sidecar opened the model picker")
+func TestChildAgentChatIsReadOnly(t *testing.T) {
+	for _, kind := range []contracts.AgentKind{contracts.SidecarLoopAgent} {
+		t.Run(string(kind), func(t *testing.T) {
+			m := newChatModel(context.Background(), nil, nil, RunOptions{})
+			m.modal = nil
+			m.session = store.SessionMeta{ID: uuid.New(), AgentKind: kind}
+			m.working = true
+			_, _ = m.Update(tea.KeyPressMsg(tea.Key{Code: 'x', Text: "x"}))
+			if m.composer.Value() != "" {
+				t.Fatalf("accepted composer input: %q", m.composer.Value())
+			}
+			_, _ = m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEscape}))
+			if m.cancelArmed {
+				t.Fatal("esc armed a cancel")
+			}
+			m.composer.SetValue("try to send")
+			if cmd := m.submit(); cmd != nil {
+				t.Fatal("dispatched a chat message")
+			}
+			if cmd := m.runCommand("/compact"); cmd != nil {
+				t.Fatal("dispatched manual compaction")
+			}
+			if cmd := m.runCommand("/model"); cmd != nil {
+				t.Fatal("opened the model picker")
+			}
+		})
 	}
 }
 
@@ -3203,6 +3211,9 @@ func (c *parentIdentityChatClient) GetSessionIdentity(_ context.Context, id uuid
 
 type stubChatClient struct{}
 
+func (stubChatClient) HasPersona(context.Context) (bool, error) { return true, nil }
+func (stubChatClient) SetPersona(context.Context, string) error { return nil }
+
 func (stubChatClient) Chat(context.Context, contracts.UserInput, contracts.InfaiThinkingLevel, func(contracts.EventStreamKind, string), func(ApprovalUpdate)) (*ChatReply, error) {
 	return &ChatReply{}, nil
 }
@@ -3239,6 +3250,9 @@ func (stubChatClient) RenameSession(context.Context, uuid.UUID, string) (*store.
 	return &store.SessionMeta{}, nil
 }
 func (stubChatClient) ListSessions(context.Context) ([]contracts.SessionSummary, error) {
+	return nil, nil
+}
+func (stubChatClient) ListProjects(context.Context) ([]store.Project, error) {
 	return nil, nil
 }
 func (stubChatClient) ListAllProviderModels(context.Context) ([]glue.ListModelOutput, error) {

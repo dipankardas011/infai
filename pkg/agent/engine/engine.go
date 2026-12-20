@@ -2,13 +2,15 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dipankardas011/infai/pkg/agent/auditor"
 	"github.com/dipankardas011/infai/pkg/agent/browser"
@@ -17,7 +19,9 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
 	harnessErr "github.com/dipankardas011/infai/pkg/agent/errors"
 	"github.com/dipankardas011/infai/pkg/agent/glue"
+	"github.com/dipankardas011/infai/pkg/agent/memory"
 	"github.com/dipankardas011/infai/pkg/agent/models"
+	"github.com/dipankardas011/infai/pkg/agent/patches"
 	"github.com/dipankardas011/infai/pkg/agent/report"
 	"github.com/dipankardas011/infai/pkg/agent/session"
 	"github.com/dipankardas011/infai/pkg/agent/store"
@@ -38,6 +42,10 @@ type InfaiAgentEngine struct {
 	toolsConfigMu sync.Mutex
 	providers     contracts.LLMProviders
 	sessionStore  *store.SessionStore
+	memoryStore   *store.MemoryStore
+	memoryIndex   atomic.Pointer[memory.Indexes]
+	rebuildMu     sync.Mutex // one rebuildMemoryIndex at a time
+	projects      *store.ProjectRegistry
 
 	policyMu     sync.RWMutex
 	hitlPolicies map[string]*auditor.HITLPolicy
@@ -55,7 +63,35 @@ type InfaiAgentEngine struct {
 }
 
 func NewInfaiAgentEngine(parent context.Context, bgLogger *slog.Logger, cfg *config.AgentEngineConfig) (*InfaiAgentEngine, error) {
+	harnessRoot, err := store.Root()
+	if err != nil {
+		return nil, err
+	}
+
+	applied, err := patches.Apply(harnessRoot)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, p := range applied {
+		bgLogger.Info("applied patch", "version", p.Version, "name", p.Name)
+	}
+
 	sessionStore, err := store.OpenSessionStore()
+	if err != nil {
+		return nil, err
+	}
+	memoryRoot, err := store.MemoryRoot()
+	if err != nil {
+		return nil, err
+	}
+
+	projects, err := store.OpenProjectRegistry(harnessRoot)
+	if err != nil {
+		return nil, err
+	}
+
+	memoryStore, err := store.OpenMemoryStore(memoryRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -77,6 +113,8 @@ func NewInfaiAgentEngine(parent context.Context, bgLogger *slog.Logger, cfg *con
 		cancel:              eCancel,
 		providers:           contracts.LLMProviders{Providers: make(map[string]contracts.LLMProviderConfiguration)},
 		sessionStore:        sessionStore,
+		memoryStore:         memoryStore,
+		projects:            projects,
 		activeSessionAgents: make(map[uuid.UUID]*session.InfaiAgentSession),
 		children:            make(map[uuid.UUID]map[uuid.UUID]comms.AgentCommKind),
 		stopCh:              make(chan struct{}),
@@ -84,6 +122,8 @@ func NewInfaiAgentEngine(parent context.Context, bgLogger *slog.Logger, cfg *con
 		engineCfg:           cfg,
 		browserToken:        browserToken,
 	}
+
+	engine.rebuildMemoryIndex()
 
 	if browserToken != "" {
 		engine.browser = browser.NewBridge(bgLogger.WithGroup("browser"), browserToken)
@@ -142,166 +182,39 @@ func (e *InfaiAgentEngine) listenForAgentComms() {
 		}
 		switch msg.Kind {
 		case comms.AgentCommKindDelegateSidecar, comms.AgentCommKindDelegateSidecarBackground:
-			go e.spawnSidecar(msg)
-		case comms.AgentCommKindResultSidecar:
-			e.relaySidecarResult(msg)
-		case comms.AgentCommKindSidecarStatus:
-			e.relaySidecarStatus(msg)
+			go e.AEHandleSpawnSidecar(msg)
+		case comms.AgentCommKindChildResult:
+			e.AEHandleRelayChildResult(msg)
+		case comms.AgentCommKindChildStatus:
+			e.AEHandleRelayChildStatus(msg)
+
+		case comms.AgentCommKindLearnFromExperience:
+			go e.AEHandleSpawnLearning(msg)
+
+		case comms.AgentCommKindMemoryRequest:
+			go e.AEHandleServeMemoryRequest(msg)
+
+		case comms.AgentCommKindLearningRequest:
+			go e.AEHandleServeLearningRequest(msg)
+
 		default:
 			e.bgLogger.Warn("unhandled agent comm", "kind", msg.Kind, "from", msg.From)
 		}
 	}
 }
 
-func (e *InfaiAgentEngine) spawnSidecar(msg *comms.AgentComm) {
-	var request comms.DelegationToSidecarLoop
-	err := json.Unmarshal(msg.Payload, &request)
-	if err != nil {
-		e.bgLogger.ErrorContext(e.ctx, "failed to unmarshal for spawnSidecar event in engine", "error", err)
-		return
-	}
-
-	if request.ParentID != msg.From {
-		err = errors.New("delegation parent does not match sender")
-	}
-
-	var childID uuid.UUID
-	if err == nil {
-		childID, err = e.createSidecarSession(msg.From, request, msg.Kind)
-	}
-
-	decision := comms.DelegationConformation{DelegatedTo: childID}
-	if err != nil {
-		decision.Err = err.Error()
-	}
-
-	payload, marshalErr := json.Marshal(decision)
-	if marshalErr != nil {
-		e.bgLogger.Error("encode delegation decision", "error", marshalErr)
-		return
-	}
-
-	if sendErr := e.aseComms.SendToSessionAgent(
-		e.ctx,
-		msg.From,
-		&comms.AgentComm{
-			Kind:    comms.AgentCommDelegationConformation,
-			To:      msg.From,
-			Payload: payload,
-		},
-	); sendErr != nil {
-		e.bgLogger.Warn("deliver delegation decision", "parent", msg.From, "error", sendErr)
-	}
-}
-
-func (e *InfaiAgentEngine) createSidecarSession(parentID uuid.UUID, request comms.DelegationToSidecarLoop, kind comms.AgentCommKind) (uuid.UUID, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-
-	select {
-	case <-e.stopCh:
-		return uuid.Nil, harnessErr.ErrEngineShuttingDown
-	default:
-	}
-
-	parent, ok := e.activeSessionAgents[parentID]
-	if !ok {
-		return uuid.Nil, errors.New("delegation parent is not active")
-	}
-	parentMeta := parent.Meta()
-	if parentMeta.AgentKind != contracts.InteractiveAgent || parent.Status() == contracts.SessionTombstone {
-		return uuid.Nil, errors.New("delegation parent is not active")
-	}
-
-	engineLLMProviders, ok := e.LLMProvider(parentMeta.Provider)
-	if !ok {
-		return uuid.Nil, harnessErr.ErrNoProvider
-	}
-
-	model, ok := engineLLMProviders.Models[parentMeta.Model]
-	if !ok {
-		return uuid.Nil, fmt.Errorf("engine: model %q not configured for provider %q", parentMeta.Model, parentMeta.Provider)
-	}
-
-	// The sidecar inherits the policy its parent is running under at spawn time.
-	activePolicy, err := e.resolvePolicyName(parent.ActivePolicyName())
-	if err != nil {
-		return uuid.Nil, err
-	}
-	toolConfig, err := store.LoadToolConfig()
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("load MCP config: %w", err)
-	}
-
-	id, err := uuid.NewV7()
-	if err != nil {
-		return uuid.Nil, err
-	}
-
-	if err := e.aseComms.RegisterSessionAgent(id); err != nil {
-		return uuid.Nil, err
-	}
-	cwd := request.Cwd
-	if cwd == "" {
-		cwd = parentMeta.Cwd
-	}
-	child, err := session.NewSession(
-		e.ctx,
-		id,
-		parentID,
-		request.AgentName,
-		e.bgLogger.WithGroup("session"),
-		&request.Task,
-		&request.AcceptanceScript,
-		&request.MaxTurns,
-		contracts.NewProvisionedModel(
-			engineLLMProviders.Id,
-			parentMeta.Provider,
-			engineLLMProviders.BaseEndpoint,
-			engineLLMProviders.APIType,
-			engineLLMProviders.Auth,
-			model,
-		),
-		cwd,
-		e.sessionStore,
-		e.aseComms.NewSessionAgentComms(id),
-		contracts.SidecarLoopAgent,
-		toolConfig.MCPServers,
-		activePolicy,
-		e.sessionBrowser(id),
-	)
-	if err != nil {
-		e.aseComms.UnregisterSessionAgent(id)
-		return uuid.Nil, err
-	}
-
-	parentMeta.Offsprings = append(parentMeta.Offsprings, id)
-	if err := e.sessionStore.SaveMeta(parentMeta); err != nil {
-		child.Close()
-		e.aseComms.UnregisterSessionAgent(id)
-		return uuid.Nil, err
-	}
-	parent.AddOffspring(id)
-	e.activeSessionAgents[id] = child
-	if e.children[parentID] == nil {
-		e.children[parentID] = make(map[uuid.UUID]comms.AgentCommKind)
-	}
-	e.children[parentID][id] = kind
-	return id, nil
-}
-
-func (e *InfaiAgentEngine) relaySidecarResult(msg *comms.AgentComm) {
+func (e *InfaiAgentEngine) AEHandleRelayChildResult(msg *comms.AgentComm) {
 	e.mu.Lock()
 	_, isParentOnline := e.activeSessionAgents[msg.To]
 	kind, isChildOnline := e.children[msg.To][msg.From]
 	e.mu.Unlock()
 
 	if !isParentOnline || !isChildOnline {
-		e.bgLogger.Warn("dropping sidecar result without active parent", "parent", msg.To, "child", msg.From)
+		e.bgLogger.Warn("dropping child result without active parent", "parent", msg.To, "child", msg.From)
 		return
 	}
 
-	resultKind := comms.AgentCommKindResultSidecar
+	resultKind := comms.AgentCommKindChildResult
 	if kind == comms.AgentCommKindDelegateSidecarBackground {
 		resultKind = comms.AgentCommKindResultSidecarBackground
 	}
@@ -316,18 +229,18 @@ func (e *InfaiAgentEngine) relaySidecarResult(msg *comms.AgentComm) {
 			Payload: msg.Payload,
 		},
 	); err != nil {
-		e.bgLogger.Warn("deliver sidecar result", "parent", msg.To, "child", msg.From, "error", err)
+		e.bgLogger.Warn("deliver child result", "parent", msg.To, "child", msg.From, "error", err)
 	}
 }
 
-func (e *InfaiAgentEngine) relaySidecarStatus(msg *comms.AgentComm) {
+func (e *InfaiAgentEngine) AEHandleRelayChildStatus(msg *comms.AgentComm) {
 	e.mu.Lock()
 	_, isParentOnline := e.activeSessionAgents[msg.To]
 	_, isChildOnline := e.children[msg.To][msg.From]
 	e.mu.Unlock()
 
 	if !isParentOnline || !isChildOnline {
-		e.bgLogger.Warn("dropping sidecar status without active parent", "parent", msg.To, "child", msg.From)
+		e.bgLogger.Warn("dropping child status without active parent", "parent", msg.To, "child", msg.From)
 		return
 	}
 
@@ -337,19 +250,22 @@ func (e *InfaiAgentEngine) relaySidecarStatus(msg *comms.AgentComm) {
 		&comms.AgentComm{
 			From:    msg.From,
 			To:      msg.To,
-			Kind:    comms.AgentCommKindSidecarStatus,
+			Kind:    comms.AgentCommKindChildStatus,
 			Payload: msg.Payload,
 		},
 	); err != nil {
-		e.bgLogger.Warn("deliver sidecar status", "parent", msg.To, "child", msg.From, "error", err)
+		e.bgLogger.Warn("deliver child status", "parent", msg.To, "child", msg.From, "error", err)
 	}
 }
 
 type CreateSessionOptions struct {
-	Provider  string
-	Model     string
-	Cwd       string
-	AgentKind contracts.AgentKind
+	Provider       string
+	Model          string
+	Cwd            string
+	AgentKind      contracts.AgentKind
+	Name           string
+	ProjectID      uuid.UUID
+	NewProjectName *string
 }
 
 // CreateSession registers a new idle session and persists it. It stays until
@@ -369,6 +285,9 @@ func (e *InfaiAgentEngine) CreateSession(ctx context.Context, opts CreateSession
 	if opts.Model == "" {
 		return nil, errors.New("engine: model is required")
 	}
+	if err := checkName("session name", strings.TrimSpace(opts.Name)); err != nil {
+		return nil, err
+	}
 
 	if opts.AgentKind == "" {
 		opts.AgentKind = contracts.InteractiveAgent
@@ -383,33 +302,41 @@ func (e *InfaiAgentEngine) CreateSession(ctx context.Context, opts CreateSession
 		return nil, fmt.Errorf("engine: model %q not configured for provider %q", opts.Model, opts.Provider)
 	}
 
-	activePolicy, err := e.resolvePolicyName(auditor.DefaultHITLPolicyName)
-	if err != nil {
-		return nil, err
-	}
 	toolConfig, err := store.LoadToolConfig()
 	if err != nil {
 		return nil, fmt.Errorf("load MCP config: %w", err)
 	}
+	projectID, err := e.resolveProject(opts)
+	if err != nil {
+		return nil, err
+	}
+	// A project created for this request must not outlive a failed create.
+	cleanupProject := func() {
+		if opts.NewProjectName != nil {
+			if err := e.projects.Delete(projectID); err != nil {
+				e.bgLogger.Warn("remove project after failed session create", "project_id", projectID, "error", err)
+			}
+		}
+	}
 
 	sessID, err := uuid.NewV7()
 	if err != nil {
+		cleanupProject()
 		return nil, err
 	}
 
 	if err := e.aseComms.RegisterSessionAgent(sessID); err != nil {
+		cleanupProject()
 		return nil, err
 	}
 
 	sess, err := session.NewSession(
 		e.ctx,
 		sessID,
-		uuid.Nil,
-		"",
-		e.bgLogger.WithGroup("session"),
-		nil,
-		nil,
-		nil,
+		strings.TrimSpace(opts.Name),
+		opts.AgentKind,
+		projectID,
+		opts.Cwd,
 		contracts.NewProvisionedModel(
 			providerConfig.Id,
 			opts.Provider,
@@ -418,16 +345,16 @@ func (e *InfaiAgentEngine) CreateSession(ctx context.Context, opts CreateSession
 			providerConfig.Auth,
 			modelConfig,
 		),
-		opts.Cwd,
 		e.sessionStore,
 		e.aseComms.NewSessionAgentComms(sessID),
-		opts.AgentKind,
-		toolConfig.MCPServers,
-		activePolicy,
-		e.sessionBrowser(sessID),
+		e.bgLogger.WithGroup("session"),
+		session.WithMCPServers(toolConfig.MCPServers),
+		session.WithBrowser(e.sessionBrowser(sessID)),
+		session.WithMemoryContext(e.memoryContext(projectID)),
 	)
 	if err != nil {
 		e.aseComms.UnregisterSessionAgent(sessID)
+		cleanupProject()
 		return nil, err
 	}
 
@@ -438,6 +365,7 @@ func (e *InfaiAgentEngine) CreateSession(ctx context.Context, opts CreateSession
 		sess.Close()
 		e.aseComms.UnregisterSessionAgent(sessID)
 		_ = e.sessionStore.Delete(sessID)
+		cleanupProject()
 		return nil, harnessErr.ErrEngineShuttingDown
 	default:
 		e.activeSessionAgents[sessID] = sess
@@ -446,6 +374,77 @@ func (e *InfaiAgentEngine) CreateSession(ctx context.Context, opts CreateSession
 
 	e.bgLogger.Info("session created", "session_id", sessID, "provider", opts.Provider, "model", modelConfig.Id)
 	return sess, nil
+}
+
+// resolveProject turns the request into one project id.
+func (e *InfaiAgentEngine) resolveProject(opts CreateSessionOptions) (uuid.UUID, error) {
+	if opts.NewProjectName != nil && opts.ProjectID != uuid.Nil {
+		return uuid.Nil, errors.New("engine: give a project id or a new project name, not both")
+	}
+	if opts.NewProjectName != nil {
+		name := strings.TrimSpace(*opts.NewProjectName)
+		if err := checkName("project name", name); err != nil {
+			return uuid.Nil, err
+		}
+		return e.createProject(name)
+	}
+
+	if opts.ProjectID == uuid.Nil {
+		return uuid.Nil, errors.New("engine: a project is required: give a project id or a new project name")
+	}
+
+	if !e.projects.Exists(opts.ProjectID) {
+		return uuid.Nil, fmt.Errorf("engine: project %s not found", opts.ProjectID)
+	}
+	return opts.ProjectID, nil
+}
+
+func checkName(what, name string) error {
+	switch {
+	case name == "":
+		return fmt.Errorf("engine: %s is required", what)
+	case utf8.RuneCountInString(name) > contracts.MaxNameLength:
+		return fmt.Errorf("engine: %s is longer than %d characters", what, contracts.MaxNameLength)
+	}
+	return nil
+}
+
+// ErrProjectNameTaken: project names are unique, compared case-insensitively.
+var ErrProjectNameTaken = errors.New("project name already exists")
+
+func (e *InfaiAgentEngine) createProject(name string) (uuid.UUID, error) {
+	if slices.ContainsFunc(e.projects.Projects(), func(p store.Project) bool { return strings.EqualFold(p.Name, name) }) {
+		return uuid.Nil, fmt.Errorf("%w: %q", ErrProjectNameTaken, name)
+	}
+
+	id, err := uuid.NewV7()
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, e.projects.Create(id, name)
+}
+
+// ListProjects returns projects.json sorted by name.
+func (e *InfaiAgentEngine) ListProjects() []store.Project {
+	projects := e.projects.Projects()
+	slices.SortFunc(projects, func(a, b store.Project) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return projects
+}
+
+func (e *InfaiAgentEngine) RenameProject(id uuid.UUID, name string) error {
+	if !e.projects.Exists(id) {
+		return fmt.Errorf("%w: %s", store.ErrProjectNotFound, id)
+	}
+	name = strings.TrimSpace(name)
+	if err := checkName("project name", name); err != nil {
+		return err
+	}
+	if slices.ContainsFunc(e.projects.Projects(), func(p store.Project) bool { return id != p.ID && strings.EqualFold(p.Name, name) }) {
+		return fmt.Errorf("%w: %q", ErrProjectNameTaken, name)
+	}
+	return e.projects.Rename(id, name)
 }
 
 // LoadSession rebuilds a saved session from its timeline and registers it
@@ -466,7 +465,6 @@ func (e *InfaiAgentEngine) LoadSession(sessionID uuid.UUID) (*session.InfaiAgent
 	if err != nil {
 		return nil, err
 	}
-
 	timeline, err := e.sessionStore.LoadSessionTimelineClient(sessionID)
 	if err != nil {
 		return nil, err
@@ -492,11 +490,6 @@ func (e *InfaiAgentEngine) LoadSession(sessionID uuid.UUID) (*session.InfaiAgent
 	if !ok {
 		return nil, fmt.Errorf("engine: model %q not configured for provider %q", meta.Model, meta.Provider)
 	}
-	activePolicy, err := e.resolvePolicyName(auditor.DefaultHITLPolicyName)
-	if err != nil {
-		_ = timeline.Close()
-		return nil, err
-	}
 
 	toolConfig, err := store.LoadToolConfig()
 	if err != nil {
@@ -511,7 +504,9 @@ func (e *InfaiAgentEngine) LoadSession(sessionID uuid.UUID) (*session.InfaiAgent
 
 	sess, err := session.NewResumedSession(
 		e.ctx,
-		e.bgLogger.WithGroup("session"),
+		meta,
+		history,
+		timeline,
 		contracts.NewProvisionedModel(
 			providerConfig.Id,
 			meta.Provider,
@@ -520,11 +515,12 @@ func (e *InfaiAgentEngine) LoadSession(sessionID uuid.UUID) (*session.InfaiAgent
 			providerConfig.Auth,
 			modelConfig,
 		),
-		meta, history, timeline, e.sessionStore,
+		e.sessionStore,
 		e.aseComms.NewSessionAgentComms(sessionID),
-		toolConfig.MCPServers,
-		activePolicy,
-		e.sessionBrowser(sessionID),
+		e.bgLogger.WithGroup("session"),
+		session.WithMCPServers(toolConfig.MCPServers),
+		session.WithBrowser(e.sessionBrowser(sessionID)),
+		session.WithMemoryContext(e.memoryContext(meta.ProjectID)),
 	)
 	if err != nil {
 		e.aseComms.UnregisterSessionAgent(sessionID)
@@ -637,9 +633,10 @@ func (e *InfaiAgentEngine) Chat(ctx context.Context, id uuid.UUID, input contrac
 		}
 	}
 
-	if err := sess.EnqueueUserMessage(ctx, input); err != nil {
+	meta := sess.Meta()
+	recall := e.recallFor(ctx, id, meta.ProjectID, input.Text)
+	if err := sess.EnqueueUserMessage(ctx, input, recall); err != nil {
 		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-			meta := sess.Meta()
 			e.bgLogger.ErrorContext(ctx, "session chat enqueue failed", "session_id", id, "provider", meta.Provider, "model", meta.Model, "error", err)
 		}
 		return err
@@ -729,29 +726,29 @@ func (e *InfaiAgentEngine) CancelTurn(id uuid.UUID) error {
 		return harnessErr.ErrSessionNotFound
 	}
 	if meta := sess.Meta(); meta.AgentKind == contracts.SidecarLoopAgent {
-		return fmt.Errorf("%w: sidecar_loop session cannot be canceled directly; cancel its caller session %s", harnessErr.ErrInvalidInput, meta.ParentID)
+		return fmt.Errorf("%w: %s session cannot be canceled directly; cancel its caller session %s", harnessErr.ErrInvalidInput, meta.AgentKind, meta.ParentID)
 	}
 	if sess.Status() != contracts.SessionBusy && sess.Status() != contracts.SessionWaitingApproval {
 		return harnessErr.ErrNoTurnToCancel
 	}
 	for childID, kind := range e.children[id] {
 		if kind == comms.AgentCommKindDelegateSidecar {
-			e.cancelSidecarTree(childID)
+			e.cancelChildTree(childID)
 		}
 	}
 	return sess.CancelTurn()
 }
 
-func (e *InfaiAgentEngine) cancelSidecarTree(id uuid.UUID) {
+func (e *InfaiAgentEngine) cancelChildTree(id uuid.UUID) {
 	sess, ok := e.activeSessionAgents[id]
 	if !ok {
 		return
 	}
 	for childID := range e.children[id] {
-		e.cancelSidecarTree(childID)
+		e.cancelChildTree(childID)
 	}
 	if sess.Status() != contracts.SessionCompleted && sess.Status() != contracts.SessionMaxIterationExhausted && sess.Status() != contracts.SessionTombstone {
-		if sess.Meta().AgentKind == contracts.SidecarLoopAgent {
+		if kind := sess.Meta().AgentKind; kind == contracts.SidecarLoopAgent {
 			sess.CloseWithReason("parent turn canceled")
 		} else {
 			sess.Close()
@@ -781,7 +778,7 @@ func (e *InfaiAgentEngine) CloseSession(id uuid.UUID) error {
 	}
 	if meta := sess.Meta(); meta.AgentKind == contracts.SidecarLoopAgent {
 		e.mu.Unlock()
-		return fmt.Errorf("%w: sidecar_loop session cannot be closed directly; close its caller session %s", harnessErr.ErrInvalidInput, meta.ParentID)
+		return fmt.Errorf("%w: %s session cannot be closed directly; close its caller session %s", harnessErr.ErrInvalidInput, meta.AgentKind, meta.ParentID)
 	}
 	closed := e.closeSessionTree(id)
 	e.mu.Unlock()
@@ -861,8 +858,8 @@ func (e *InfaiAgentEngine) deleteSession(id uuid.UUID) error {
 // currently loaded or not. It returns the updated metadata.
 func (e *InfaiAgentEngine) RenameSession(id uuid.UUID, name string) (*store.SessionMeta, error) {
 	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, errors.New("engine: session name is required")
+	if err := checkName("session name", name); err != nil {
+		return nil, err
 	}
 	e.mu.Lock()
 	sess, ok := e.activeSessionAgents[id]
@@ -920,6 +917,7 @@ func (e *InfaiAgentEngine) ListSessions() []contracts.SessionSummary {
 			Provider:  meta.Provider,
 			Model:     meta.Model,
 			Cwd:       meta.Cwd,
+			ProjectID: meta.ProjectID,
 			CreatedAt: meta.CreatedAt,
 			UpdatedAt: meta.UpdatedAt,
 			Active:    active,
@@ -1026,6 +1024,7 @@ func (e *InfaiAgentEngine) GetReport(id uuid.UUID) ([]byte, error) {
 		if err != nil {
 			return err
 		}
+		snapshot.ProjectName = e.projects.Name(snapshot.Meta.ProjectID)
 		sessions = append(sessions, snapshot)
 		for _, childID := range snapshot.Meta.Offsprings {
 			if err := collect(childID); err != nil {
@@ -1112,6 +1111,9 @@ func (e *InfaiAgentEngine) Shutdown(ctx context.Context) error {
 		}
 	}
 	e.mu.Unlock()
+	if e.memoryStore != nil {
+		e.memoryStore.Close()
+	}
 	e.cancel(harnessErr.ErrEngineShuttingDown)
 	e.aseComms.Close()
 	if e.browser != nil {

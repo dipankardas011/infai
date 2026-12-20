@@ -35,8 +35,18 @@ func (s *InfaiAgentSession) configureFileTools() {
 }
 
 func (s *InfaiAgentSession) configureMemoryTools() {
+	if s.meta.AgentKind == contracts.ExperienceLoopAgent {
+		s.availableTools = append(s.availableTools, memory.ExperienceLoopTools()...)
+		return
+	}
 	memoryTools := []contracts.Tool{}
 	memoryTools = append(memoryTools, memory.ReadSkillTool(), memory.TaskChecklistTool())
+
+	switch s.meta.AgentKind {
+	case contracts.InteractiveAgent:
+		memoryTools = append(memoryTools, memory.LearnFromExperienceTool(), memory.RecallMemoriesTool(), memory.InspectMemoryTool())
+	}
+
 	if s.skillRegistry != nil {
 		s.availableSkills = s.skillRegistry.Skills()
 	}
@@ -520,6 +530,123 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 					Timestamp:  time.Now().UTC(),
 					ToolResult: &result,
 				})
+
+			case contracts.SearchSimilarMemoriesTool, contracts.SearchSimilarExperiencesTool,
+				contracts.GetMemoryTool, contracts.InfoExperienceTool, contracts.GetProjectBriefTool,
+				contracts.UpdateProjectBriefTool, contracts.CurrentStagedLearningsTool,
+				contracts.AddMemoryTool, contracts.UpdateMemoryTool, contracts.DeleteMemoryTool,
+				contracts.AddExperienceTool, contracts.DeleteExperienceTool, contracts.ConcludeLearningsTool:
+				var output string
+				err, canceled := s.runTurnCancelable(s.ctx, func(ctx context.Context) error {
+					var runErr error
+					output, runErr = s.learningToolExecution(ctx, tc)
+					return runErr
+				})
+
+				result := contracts.ToolExecutionResult{
+					Status:   contracts.ToolExecutionSuccess,
+					CallID:   tc.ID,
+					CallName: tc.Function.Name,
+					Output:   output,
+				}
+
+				switch {
+				case canceled:
+					turnCanceled = true
+					status = contracts.ToolExecutionDenied
+					content = contracts.NewToolExecutionError(
+						contracts.ToolType(tc.Function.Name),
+						"turn_canceled",
+						"the turn was canceled by the user while the learning tool was running",
+						contracts.ResponsibilityUser,
+						harnessErr.ErrTurnCanceled,
+					).Error()
+					result.Output = ""
+					result.Status = status
+					result.Error = content
+				case err != nil:
+					status = contracts.ToolExecutionError
+					content = err.Error()
+					result.Status = status
+					result.Error = content
+				default:
+					content = output
+				}
+
+				s.publish(contracts.EventStream{
+					Kind:       contracts.EventToolResult,
+					Timestamp:  time.Now().UTC(),
+					ToolResult: &result,
+				})
+
+			case contracts.LearnFromExperienceTool:
+				learningID, err := delegate.RequestLearning(s.ctx, caller, tc)
+				if err != nil {
+					status = contracts.ToolExecutionError
+					content = err.Error()
+					if errors.Is(err, harnessErr.ErrTurnCanceled) {
+						turnCanceled = true
+					}
+				} else {
+					foregroundIDs = append(foregroundIDs, learningID)
+					foregroundCalls = append(foregroundCalls, tc)
+					continue
+				}
+
+				result := contracts.ToolExecutionResult{
+					Status:   status,
+					CallID:   tc.ID,
+					CallName: tc.Function.Name,
+					Error:    content,
+				}
+				s.publish(contracts.EventStream{
+					Kind:       contracts.EventToolResult,
+					Timestamp:  time.Now().UTC(),
+					ToolResult: &result,
+				})
+
+			case contracts.RecallMemoriesTool, contracts.InspectMemoryTool:
+				var output string
+				err, canceled := s.runTurnCancelable(s.ctx, func(ctx context.Context) error {
+					var runErr error
+					output, runErr = s.memoryToolExecution(ctx, tc)
+					return runErr
+				})
+
+				result := contracts.ToolExecutionResult{
+					Status:   contracts.ToolExecutionSuccess,
+					CallID:   tc.ID,
+					CallName: tc.Function.Name,
+					Output:   output,
+				}
+				switch {
+				case canceled:
+					turnCanceled = true
+					status = contracts.ToolExecutionDenied
+					content = contracts.NewToolExecutionError(
+						contracts.ToolType(tc.Function.Name),
+						"turn_canceled",
+						"the turn was canceled by the user while the memory tool was running",
+						contracts.ResponsibilityUser,
+						harnessErr.ErrTurnCanceled,
+					).Error()
+					result.Output = ""
+					result.Status = status
+					result.Error = content
+				case err != nil:
+					status = contracts.ToolExecutionError
+					content = err.Error()
+					result.Status = status
+					result.Error = content
+				default:
+					content = output
+				}
+
+				s.publish(contracts.EventStream{
+					Kind:       contracts.EventToolResult,
+					Timestamp:  time.Now().UTC(),
+					ToolResult: &result,
+				})
 			case contracts.WebFetchTool:
 				output, err := s.fileManager.WebFetchExecution(s.ctx, tc)
 
@@ -702,7 +829,7 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 		}
 
 		if len(foregroundIDs) > 0 {
-			answers, waitErr := delegate.WaitForSidecars(
+			answers, waitErr := delegate.WaitForChildren(
 				s.ctx,
 				caller,
 				foregroundIDs,
@@ -712,7 +839,7 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 						return
 					}
 					call := foregroundCalls[idx]
-					content, err := delegate.SidecarLoopRespAsToolCallResult(response)
+					content, err := delegate.ChildResultAsToolResult(response)
 					result := contracts.ToolExecutionResult{
 						Status:   contracts.ToolExecutionSuccess,
 						CallID:   call.ID,
@@ -739,14 +866,14 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 
 				if response, ok := answers[sidecarID]; ok {
 					var err error
-					content, err = delegate.SidecarLoopRespAsToolCallResult(response)
+					content, err = delegate.ChildResultAsToolResult(response)
 					if err != nil {
 						status = contracts.ToolExecutionError
 						content = err.Error()
 					}
 				} else {
 					status = contracts.ToolExecutionError
-					content = "the sidecar did not answer"
+					content = "the agent did not answer"
 					if waitErr != nil {
 						content = waitErr.Error()
 						if errors.Is(waitErr, harnessErr.ErrTurnCanceled) {
@@ -755,7 +882,7 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 							content = contracts.NewToolExecutionError(
 								call.Function.Name,
 								"turn_canceled",
-								"the turn was canceled by the user while waiting for the sidecar",
+								"the turn was canceled by the user while waiting for the agent",
 								contracts.ResponsibilityUser,
 								waitErr,
 							).Error()

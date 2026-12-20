@@ -23,6 +23,11 @@ const (
 	modalPromptArgs
 	modalElicit
 	modalStats
+	// modalNewSession names a new session and picks its project on one page;
+	// modalModels follows it.
+	modalNewSession
+	// modalPersona asks for PERSONA.md while it is empty.
+	modalPersona
 )
 
 // elicitFieldKind is how an elicitation row's value is typed and validated. It
@@ -50,6 +55,8 @@ type modalOption struct {
 	model      string
 	session    uuid.UUID
 	event      *TimelineEvent
+	// project is the project row's id; uuid.Nil on the new-project row.
+	project uuid.UUID
 	// detailParts is the identifying fields of a session row, most important
 	// first, so a narrow list can drop the ones that fit worst.
 	detailParts []string
@@ -125,6 +132,10 @@ type modalModel struct {
 	// pendingDelete is the session a first "d" armed for deletion. The second
 	// "d" deletes it; anything else drops the arm.
 	pendingDelete uuid.UUID
+	// quitArmed is the new-session page asking whether to drop what was typed.
+	quitArmed bool
+	// errText is why the last submit of a form page was refused.
+	errText string
 	// sessionQuery and sessionSearching are the session workspace's search: the
 	// name typed so far, and whether the search bar owns the keyboard. The query
 	// narrows the list, so it is also what the bar shows.
@@ -350,6 +361,12 @@ func renderSelectionScreen(m *modalModel, width, height int, styles harnessStyle
 	if m.kind == modalPromptArgs {
 		return renderPromptArgsPanel(m, width, height, styles)
 	}
+	if m.kind == modalNewSession {
+		return renderNewSessionPage(m, width, height, styles)
+	}
+	if m.kind == modalPersona {
+		return renderPersonaPage(m, width, height, styles)
+	}
 	if m.kind == modalElicit {
 		return renderElicitPanel(m, width, height, styles)
 	}
@@ -470,6 +487,8 @@ func agentKindMark(kind contracts.AgentKind, styles harnessStyles) (string, lipg
 		return "⬢", styles.agentInteractive
 	case contracts.SidecarLoopAgent:
 		return "⧉", styles.agentSidecar
+	case contracts.ExperienceLoopAgent:
+		return "󰧑", styles.agentExperienceLoop
 	case contracts.SingleLoopAgent:
 		return "↻", styles.agentLoop
 	case contracts.SwarmAgent:
@@ -487,6 +506,8 @@ func agentKindLabel(kind contracts.AgentKind) string {
 		return "interactive"
 	case contracts.SidecarLoopAgent:
 		return "sidecar_loop"
+	case contracts.ExperienceLoopAgent:
+		return "experience_loop"
 	case contracts.SingleLoopAgent:
 		return "loop"
 	case contracts.SwarmAgent:

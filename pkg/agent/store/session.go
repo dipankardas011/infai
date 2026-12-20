@@ -22,6 +22,7 @@ type SessionMeta struct {
 	Provider   string      `json:"provider"`
 	Model      string      `json:"model"`
 	Cwd        string      `json:"cwd,omitempty"`
+	ProjectID  uuid.UUID   `json:"project_id,omitzero"`
 	CreatedAt  time.Time   `json:"created_at"`
 	UpdatedAt  time.Time   `json:"updated_at"`
 
@@ -59,16 +60,17 @@ type LastTurnMeta struct {
 }
 
 type sessionFile struct {
-	ID             uuid.UUID           `json:"id"`
-	ParentID       uuid.UUID           `json:"parent_id"`
-	Offsprings     []uuid.UUID         `json:"offsprings,omitempty"`
-	Name           string              `json:"name,omitempty"`
-	Cwd            string              `json:"cwd,omitempty"`
-	CurrentModel   currentModel        `json:"current_model"`
-	CreatedAt      time.Time           `json:"created_at"`
-	UpdatedAt      time.Time           `json:"updated_at"`
-	Conclusion     *SessionConclusion  `json:"conclusion,omitempty"`
-	LastTurnMeta   *LastTurnMeta       `json:"last_turn_meta,omitempty"`
+	ID             uuid.UUID                `json:"id"`
+	ParentID       uuid.UUID                `json:"parent_id"`
+	Offsprings     []uuid.UUID              `json:"offsprings,omitempty"`
+	Name           string                   `json:"name,omitempty"`
+	Cwd            string                   `json:"cwd,omitempty"`
+	ProjectID      uuid.UUID                `json:"project_id,omitzero"`
+	CurrentModel   currentModel             `json:"current_model"`
+	CreatedAt      time.Time                `json:"created_at"`
+	UpdatedAt      time.Time                `json:"updated_at"`
+	Conclusion     *SessionConclusion       `json:"conclusion,omitempty"`
+	LastTurnMeta   *LastTurnMeta            `json:"last_turn_meta,omitempty"`
 	AgentKind      contracts.AgentKind      `json:"agent_kind"`
 	EvalBashScript *string                  `json:"eval_bash_script"`
 	MaxTurns       *uint64                  `json:"max_turns,omitempty"`
@@ -88,6 +90,7 @@ func newSessionFile(meta SessionMeta) sessionFile {
 		Offsprings: append([]uuid.UUID(nil), meta.Offsprings...),
 		Name:       meta.Name,
 		Cwd:        meta.Cwd,
+		ProjectID:  meta.ProjectID,
 		CurrentModel: currentModel{
 			Provider: meta.Provider,
 			Model:    meta.Model,
@@ -130,6 +133,7 @@ func (f sessionFile) meta() SessionMeta {
 		Provider:       f.CurrentModel.Provider,
 		Model:          f.CurrentModel.Model,
 		Cwd:            f.Cwd,
+		ProjectID:      f.ProjectID,
 		CreatedAt:      f.CreatedAt,
 		UpdatedAt:      f.UpdatedAt,
 		AgentKind:      agentKind,

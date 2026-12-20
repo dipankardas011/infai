@@ -22,8 +22,9 @@ type DelegationConformation struct {
 }
 
 type DelegatedTaskResponse struct {
-	From uuid.UUID `json:"from"`
-	Name string    `json:"name,omitempty"`
+	From      uuid.UUID           `json:"from"`
+	Name      string              `json:"name,omitempty"`
+	AgentKind contracts.AgentKind `json:"agent_kind,omitempty"`
 
 	Status  contracts.SessionStatus `json:"status,omitempty"`
 	Summary string                  `json:"summary,omitempty"`
@@ -31,4 +32,31 @@ type DelegatedTaskResponse struct {
 
 	Eval          *contracts.EvalResult         `json:"eval,omitempty"`
 	TaskChecklist *contracts.TaskChecklistState `json:"task_checklist,omitempty"`
+}
+
+// MemoryRequest is used when in interactive or where read only mode of memory
+type MemoryRequest struct {
+	Recall  *RecallMemories `json:"recall,omitempty"`
+	Inspect *InspectMemory  `json:"inspect,omitempty"`
+}
+
+type RecallMemories struct {
+	Query       string `json:"query"`
+	AllProjects bool   `json:"all_projects,omitempty"`
+	Limit       int    `json:"limit,omitempty"`
+}
+
+type InspectMemory struct {
+	ID uuid.UUID `json:"id"`
+}
+
+type MemoryResult struct {
+	Output string `json:"output,omitempty"`
+	Err    string `json:"error,omitempty"`
+}
+
+// LearnFromExperience starts a learning job for one reported experience.
+type LearnFromExperience struct {
+	ParentID uuid.UUID `json:"parent_id"`
+	contracts.LearnFromExperienceArgs
 }

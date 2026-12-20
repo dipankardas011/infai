@@ -60,9 +60,16 @@ type SetHITLPolicyRequest struct {
 }
 
 type CreateSessionRequest struct {
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	Cwd      string `json:"cwd"`
+	Provider       string    `json:"provider"`
+	Model          string    `json:"model"`
+	Cwd            string    `json:"cwd"`
+	Name           string    `json:"name,omitempty"`
+	ProjectID      uuid.UUID `json:"project_id,omitzero"`
+	NewProjectName *string   `json:"new_project_name,omitempty"`
+}
+
+type RenameProjectRequest struct {
+	Name string `json:"name"`
 }
 
 type SetSessionModelRequest struct {

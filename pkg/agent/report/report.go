@@ -23,9 +23,10 @@ import (
 
 // SessionTimeline is one session's complete exportable history.
 type SessionTimeline struct {
-	Meta   store.SessionMeta
-	Events []store.Event
-	Head   uuid.UUID
+	Meta        store.SessionMeta
+	ProjectName string
+	Events      []store.Event
+	Head        uuid.UUID
 }
 
 type kv struct{ Key, Value string }
@@ -92,6 +93,9 @@ type eventView struct {
 	ForkPoint             bool
 	ChildCount            int
 	Text, Reasoning       template.HTML
+	MemoryRecall          *contracts.MemoryRecall
+	LearningJob           *contracts.LearningJob
+	ProjectBriefUpdate    *contracts.ProjectBriefUpdate
 	ToolCalls             []toolCallView
 	ToolCallID, CallLink  string
 	Status                string
@@ -332,7 +336,7 @@ func renderSession(index int, session SessionTimeline) sessionView {
 		Kind:          kind,
 		Icon:          map[bool]string{true: "◉", false: "◇"}[index == 0],
 		Root:          index == 0,
-		Meta:          metaRows(session.Meta, session.Head),
+		Meta:          metaRows(session),
 		Counts:        countRows,
 		UsageProgress: usageOf(session.Meta.LastTurnMeta),
 		TaskChecklist: lastTaskChecklist(events),
@@ -427,6 +431,12 @@ func eventDisplays(event store.Event, toolNames map[string]string, results map[s
 		message := record.Message
 		switch message.Role {
 		case "user":
+			if job := message.LearningJob; job != nil {
+				return []displayView{{Role: "user", Text: previewText("learning job · " + string(job.Report.Kind) + " · " + job.Report.Observed)}}
+			}
+			if update := message.ProjectBriefUpdate; update != nil {
+				return []displayView{{Role: "user", Text: fmt.Sprintf("project brief updated · rev %d", update.Revision)}}
+			}
 			text := previewText(message.Text())
 			if text == "" && len(message.Images) > 0 {
 				text = imageText(len(message.Images)) + " attached"
@@ -478,6 +488,12 @@ var argumentPriority = []string{
 }
 
 func toolCallSummary(name, arguments string) string {
+	if contracts.ToolType(name) == contracts.LearnFromExperienceTool {
+		var report contracts.LearnFromExperienceArgs
+		if json.Unmarshal([]byte(arguments), &report) == nil && report.Kind != "" {
+			return name + ": " + string(report.Kind)
+		}
+	}
 	command, rows := toolCallArgs(arguments)
 	if command != "" {
 		return name + ": " + command
@@ -702,6 +718,8 @@ func buildEvent(sessionIndex, index int, event store.Event, toolNames, toolAncho
 			}
 		} else {
 			view.Text, view.Reasoning = markdownHTML(message.Text()), markdownHTML(message.ReasoningContent)
+			view.MemoryRecall = message.MemoryRecall
+			view.LearningJob, view.ProjectBriefUpdate = message.LearningJob, message.ProjectBriefUpdate
 		}
 		for i, call := range message.ToolCalls {
 			view.ToolCalls = append(view.ToolCalls, buildToolCall(sessionIndex, event.ID, i, call, p.results[call.ID]))
@@ -885,10 +903,12 @@ func cappedPercent(value, total uint64) float64 {
 	return percent
 }
 
-func metaRows(meta store.SessionMeta, head uuid.UUID) []kv {
+func metaRows(session SessionTimeline) []kv {
+	meta, head := session.Meta, session.Head
 	rows := []kv{
 		{"session id", meta.ID.String()}, {"name", meta.Name}, {"agent kind", string(meta.AgentKind)},
 		{"provider / model", meta.Provider + " / " + meta.Model}, {"cwd", meta.Cwd},
+		{"project", session.ProjectName}, {"project_id", meta.ProjectID.String()},
 		{"created", formatTime(meta.CreatedAt)}, {"updated", formatTime(meta.UpdatedAt)}, {"head event", head.String()},
 	}
 	if meta.ParentID != uuid.Nil {

@@ -1,0 +1,50 @@
+package engine
+
+import (
+	"context"
+	"time"
+
+	"github.com/dipankardas011/infai/pkg/agent/contracts"
+	"github.com/dipankardas011/infai/pkg/agent/memory"
+	"github.com/google/uuid"
+)
+
+const recallBudget = 2 * time.Second
+
+func (e *InfaiAgentEngine) rebuildMemoryIndex() {
+	e.rebuildMu.Lock()
+	defer e.rebuildMu.Unlock()
+
+	e.memoryIndex.Store(&memory.Indexes{
+		Memories:    memory.NewIndex(e.memoryStore),
+		Experiences: memory.NewExperienceIndex(e.memoryStore.Experiences())},
+	)
+}
+
+func (e *InfaiAgentEngine) recallFor(ctx context.Context, sessionID, project uuid.UUID, text string) *contracts.MemoryRecall {
+	ctx, cancel := context.WithTimeout(ctx, recallBudget)
+	defer cancel()
+
+	done := make(chan *contracts.MemoryRecall, 1)
+	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				e.bgLogger.Error("memory recall panicked", "session_id", sessionID, "panic", p)
+				done <- nil
+			}
+		}()
+		done <- e.memoryIndex.Load().Memories.Recall(memory.Query{
+			Text:    text,
+			Project: project,
+			Limit:   memory.AutoInjectLimit,
+		}).MemoryRecall()
+	}()
+
+	select {
+	case recall := <-done:
+		return recall
+	case <-ctx.Done():
+		e.bgLogger.Warn("memory recall skipped", "session_id", sessionID, "error", ctx.Err())
+		return nil
+	}
+}

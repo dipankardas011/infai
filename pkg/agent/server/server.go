@@ -17,6 +17,7 @@ import (
 	harnessErr "github.com/dipankardas011/infai/pkg/agent/errors"
 	"github.com/dipankardas011/infai/pkg/agent/glue"
 	"github.com/dipankardas011/infai/pkg/agent/session"
+	"github.com/dipankardas011/infai/pkg/agent/store"
 	"github.com/google/uuid"
 )
 
@@ -73,6 +74,10 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /v1/browser/screenshot", s.handleBrowserScreenshot)
 
 	// sessions
+	mux.HandleFunc("GET /v1/persona", s.handleGetPersona)
+	mux.HandleFunc("POST /v1/persona", s.handleSetPersona)
+	mux.HandleFunc("GET /v1/projects", s.handleListProjects)
+	mux.HandleFunc("POST /v1/projects/{id}/rename", s.handleRenameProject)
 	mux.HandleFunc("POST /v1/sessions", s.handleCreateSession)
 	mux.HandleFunc("GET /v1/sessions", s.handleListSessions)
 	mux.HandleFunc("GET /v1/sessions/identities", s.handleGetSessionIdentities)
@@ -481,16 +486,22 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sess, err := s.engine.CreateSession(r.Context(), engine.CreateSessionOptions{
-		Provider: req.Provider,
-		Model:    req.Model,
-		Cwd:      req.Cwd,
+		Provider:       req.Provider,
+		Model:          req.Model,
+		Cwd:            req.Cwd,
+		Name:           req.Name,
+		ProjectID:      req.ProjectID,
+		NewProjectName: req.NewProjectName,
 	})
 	if err != nil {
-		if errors.Is(err, harnessErr.ErrEngineShuttingDown) {
+		switch {
+		case errors.Is(err, harnessErr.ErrEngineShuttingDown):
 			s.writeError(w, http.StatusServiceUnavailable, err)
-			return
+		case errors.Is(err, engine.ErrProjectNameTaken):
+			s.writeError(w, http.StatusConflict, err)
+		default:
+			s.writeError(w, http.StatusBadRequest, err)
 		}
-		s.writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	s.writeJSON(w, http.StatusCreated, s.sessionOutput(sess))
@@ -554,6 +565,65 @@ func (s *Server) writePolicyError(w http.ResponseWriter, err error) {
 
 func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, s.engine.ListSessions())
+}
+
+// handleGetPersona says only whether the user has written a persona.
+func (s *Server) handleGetPersona(w http.ResponseWriter, r *http.Request) {
+	text, err := s.engine.Persona()
+	switch {
+	case err != nil:
+		s.writeError(w, http.StatusInternalServerError, err)
+	case text == "":
+		w.WriteHeader(http.StatusNotFound)
+	default:
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+func (s *Server) handleSetPersona(w http.ResponseWriter, r *http.Request) {
+	var req glue.Persona
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		s.writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	switch err := s.engine.SetPersona(req.Text); {
+	case errors.Is(err, harnessErr.ErrInvalidInput):
+		s.writeError(w, http.StatusBadRequest, err)
+		return
+	case err != nil:
+		s.writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
+	s.writeJSON(w, http.StatusOK, s.engine.ListProjects())
+}
+
+func (s *Server) handleRenameProject(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var req glue.RenameProjectRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		s.writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := s.engine.RenameProject(id, req.Name); err != nil {
+		status := http.StatusBadRequest
+		switch {
+		case errors.Is(err, engine.ErrProjectNameTaken):
+			status = http.StatusConflict
+		case errors.Is(err, store.ErrProjectNotFound):
+			status = http.StatusNotFound
+		}
+		s.writeError(w, status, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleGetSessionIdentities names the sessions the ids belong to, for a client

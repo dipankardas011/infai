@@ -96,7 +96,16 @@ func newMCPRuntimeTestSession(t *testing.T, kind contracts.AgentKind, mcpServers
 	if err := hub.RegisterSessionAgent(base.meta.ID); err != nil {
 		t.Fatal(err)
 	}
-	s, err := newRuntimeSession(context.Background(), base.l, base.model, base.meta, nil, base.timeline, base.store, base.agentMailbox, hub.NewSessionAgentComms(base.meta.ID), nil, mcpServers, auditor.NewDefaultHITLPolicy(), nil)
+	s, err := newRuntimeSession(context.Background(), base.l, runtimeParts{
+		model:          base.model,
+		meta:           base.meta,
+		timeline:       base.timeline,
+		sessionStore:   base.store,
+		mailbox:        base.agentMailbox,
+		aeComms:        hub.NewSessionAgentComms(base.meta.ID),
+		hitlPolicy:     auditor.NewDefaultHITLPolicy(),
+		sessionOptions: collectSessionOptions([]SessionOption{WithMCPServers(mcpServers)}),
+	})
 	if err != nil {
 		_ = base.timeline.Close()
 		t.Fatal(err)

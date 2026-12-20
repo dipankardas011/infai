@@ -9,6 +9,8 @@ import (
 	"github.com/google/uuid"
 )
 
+const MaxNameLength = 70
+
 type SessionStatus string
 
 const (
@@ -32,6 +34,7 @@ type SessionSummary struct {
 	Provider  string        `json:"provider"`
 	Model     string        `json:"model"`
 	Cwd       string        `json:"cwd,omitempty"`
+	ProjectID uuid.UUID     `json:"project_id,omitzero"`
 	CreatedAt time.Time     `json:"created_at"`
 	UpdatedAt time.Time     `json:"updated_at"`
 	Active    bool          `json:"active"`
@@ -49,10 +52,12 @@ type SessionIdentity struct {
 type AgentKind string
 
 const (
-	InteractiveAgent AgentKind = "interactive"
-	SidecarLoopAgent AgentKind = "sidecar_loop"
-	SingleLoopAgent  AgentKind = "loop"
-	SwarmAgent       AgentKind = "swarm"
+	InteractiveAgent    AgentKind = "interactive"
+	SidecarLoopAgent    AgentKind = "sidecar_loop"
+	ExperienceLoopAgent AgentKind = "experience_loop"
+
+	SingleLoopAgent AgentKind = "loop"  // TBD
+	SwarmAgent      AgentKind = "swarm" // TBD
 )
 
 // IsInConcludedState reports whether a status ends a session of the given kind, leaving
@@ -73,6 +78,10 @@ func IsInConcludedState(kind AgentKind, status SessionStatus) bool {
 		combo{SingleLoopAgent, SessionCompleted},
 		combo{SingleLoopAgent, SessionMaxIterationExhausted},
 
+		combo{ExperienceLoopAgent, SessionCompleted},
+		combo{ExperienceLoopAgent, SessionMaxIterationExhausted},
+		combo{ExperienceLoopAgent, SessionTombstone},
+
 		combo{InteractiveAgent, SessionMaxIterationExhausted}:
 		return true
 	default:
@@ -84,6 +93,8 @@ type AgentMailbox struct {
 	drainValve atomic.Bool
 	fillValve  atomic.Bool
 	mailbox    chan ChatMessage
+
+	briefUpdate atomic.Pointer[ProjectBriefUpdate]
 }
 
 func NewAgentMailboxForSession() *AgentMailbox {
@@ -142,6 +153,18 @@ func (am *AgentMailbox) ConsumeAllFromInbox(ctx context.Context) []ChatMessage {
 			return batch
 		}
 	}
+}
+
+func (am *AgentMailbox) SetProjectBriefUpdate(update ProjectBriefUpdate) {
+	am.briefUpdate.Store(&update)
+}
+
+func (am *AgentMailbox) TakeProjectBriefUpdate() (ChatMessage, bool) {
+	update := am.briefUpdate.Swap(nil)
+	if update == nil {
+		return ChatMessage{}, false
+	}
+	return ChatMessage{Role: "user", ProjectBriefUpdate: update}, true
 }
 
 func (am *AgentMailbox) ListenForMessageInInbox(ctx context.Context) <-chan ChatMessage {

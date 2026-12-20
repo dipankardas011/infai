@@ -23,8 +23,8 @@ func TestAgentCommsRoutesMessages(t *testing.T) {
 	iac := hub.NewSessionAgentComms(agentID)
 
 	t.Run("engine to agent", func(t *testing.T) {
-		inbound := subscribeInbox(t, iac, AgentCommKindResultSidecar)
-		want := &AgentComm{To: agentID, Kind: AgentCommKindResultSidecar}
+		inbound := subscribeInbox(t, iac, AgentCommKindChildResult)
+		want := &AgentComm{To: agentID, Kind: AgentCommKindChildResult}
 		ctx := testContext(t)
 
 		if err := hub.SendToSessionAgent(ctx, agentID, want); err != nil {
@@ -40,7 +40,7 @@ func TestAgentCommsRoutesMessages(t *testing.T) {
 	})
 
 	t.Run("agent to engine", func(t *testing.T) {
-		want := &AgentComm{From: agentID, Kind: AgentCommKindResultSidecar}
+		want := &AgentComm{From: agentID, Kind: AgentCommKindChildResult}
 		ctx := testContext(t)
 
 		if err := iac.Send(ctx, want); err != nil {
@@ -68,7 +68,7 @@ func TestAgentCommsSharesEngineInbox(t *testing.T) {
 
 	ctx := testContext(t)
 	for _, id := range []uuid.UUID{firstID, secondID} {
-		if err := hub.NewSessionAgentComms(id).Send(ctx, &AgentComm{From: id, Kind: AgentCommKindResultSidecar}); err != nil {
+		if err := hub.NewSessionAgentComms(id).Send(ctx, &AgentComm{From: id, Kind: AgentCommKindChildResult}); err != nil {
 			t.Fatalf("agent %s send to engine: %v", id, err)
 		}
 	}
@@ -83,8 +83,8 @@ func TestAgentCommsSharesEngineInbox(t *testing.T) {
 	}
 
 	want := map[uuid.UUID]AgentCommKind{
-		firstID:  AgentCommKindResultSidecar,
-		secondID: AgentCommKindResultSidecar,
+		firstID:  AgentCommKindChildResult,
+		secondID: AgentCommKindChildResult,
 	}
 	if len(received) != len(want) {
 		t.Fatalf("received %#v, want %#v", received, want)
@@ -104,10 +104,10 @@ func TestAgentCommsRejectsUnknownAgent(t *testing.T) {
 	iac := hub.NewSessionAgentComms(agentID)
 	ctx := testContext(t)
 
-	if err := hub.SendToSessionAgent(ctx, agentID, &AgentComm{To: agentID, Kind: AgentCommKindResultSidecar}); err != ErrAgentNotRegistered {
+	if err := hub.SendToSessionAgent(ctx, agentID, &AgentComm{To: agentID, Kind: AgentCommKindChildResult}); err != ErrAgentNotRegistered {
 		t.Fatalf("send to unregistered agent error = %v, want %v", err, ErrAgentNotRegistered)
 	}
-	if _, err := iac.Subscribe(AgentCommKindResultSidecar, func(*AgentComm) {}); err != ErrAgentNotRegistered {
+	if _, err := iac.Subscribe(AgentCommKindChildResult, func(*AgentComm) {}); err != ErrAgentNotRegistered {
 		t.Fatalf("subscribe on unregistered agent error = %v, want %v", err, ErrAgentNotRegistered)
 	}
 
@@ -116,7 +116,7 @@ func TestAgentCommsRejectsUnknownAgent(t *testing.T) {
 	}
 	hub.UnregisterSessionAgent(agentID)
 
-	if err := hub.SendToSessionAgent(ctx, agentID, &AgentComm{To: agentID, Kind: AgentCommKindResultSidecar}); err != ErrAgentNotRegistered {
+	if err := hub.SendToSessionAgent(ctx, agentID, &AgentComm{To: agentID, Kind: AgentCommKindChildResult}); err != ErrAgentNotRegistered {
 		t.Fatalf("send to unregistered agent error = %v, want %v", err, ErrAgentNotRegistered)
 	}
 }
@@ -159,7 +159,7 @@ func TestDelegationRoundTrip(t *testing.T) {
 	t.Cleanup(unsubscribeConformations)
 
 	results := make(chan DelegatedTaskResponse, 1)
-	unsubscribeResults, err := caller.Subscribe(AgentCommKindResultSidecar, func(msg *AgentComm) {
+	unsubscribeResults, err := caller.Subscribe(AgentCommKindChildResult, func(msg *AgentComm) {
 		var response DelegatedTaskResponse
 		if err := json.Unmarshal(msg.Payload, &response); err != nil {
 			return
@@ -234,7 +234,7 @@ func TestDelegationRoundTrip(t *testing.T) {
 	if err := hub.SendToSessionAgent(ctx, callerID, &AgentComm{
 		From:    sidecarID,
 		To:      callerID,
-		Kind:    AgentCommKindResultSidecar,
+		Kind:    AgentCommKindChildResult,
 		Payload: response,
 	}); err != nil {
 		t.Fatalf("send result: %v", err)

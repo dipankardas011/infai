@@ -576,7 +576,7 @@ func (t *Timeline) commitHead() error {
 	if err := os.Rename(tmpPath, t.headPath); err != nil {
 		return fmt.Errorf("timeline: commit HEAD: %w", err)
 	}
-	if err := syncTimelineDir(t.root); err != nil {
+	if err := syncDir(t.root); err != nil {
 		return fmt.Errorf("timeline: sync HEAD directory: %w", err)
 	}
 	return nil
@@ -600,7 +600,7 @@ func (t *Timeline) recoverHead() error {
 	if err := os.Remove(tmpPath); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("timeline: remove incomplete HEAD: %w", err)
 	}
-	return syncTimelineDir(t.root)
+	return syncDir(t.root)
 }
 
 // reconcileChunks makes the durable chunks authoritative when an append was
@@ -698,7 +698,7 @@ func (t *Timeline) openChunk() error {
 		return err
 	}
 	t.chunkOffset = info.Size()
-	if err := syncTimelineDir(t.chunksRoot); err != nil {
+	if err := syncDir(t.chunksRoot); err != nil {
 		_ = t.chunkFile.Close()
 		t.chunkFile = nil
 		return err
@@ -720,7 +720,7 @@ func (t *Timeline) rotateChunk() error {
 	var err error
 	t.chunkFile, err = os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o644)
 	if err == nil {
-		err = syncTimelineDir(t.chunksRoot)
+		err = syncDir(t.chunksRoot)
 	}
 	return err
 }
@@ -816,13 +816,13 @@ func (t *Timeline) writeBlob(payload []byte) (string, error) {
 	if err := os.Rename(tmpName, path); err != nil && !os.IsExist(err) {
 		return "", err
 	}
-	if err := syncTimelineDir(t.blobsRoot); err != nil {
+	if err := syncDir(t.blobsRoot); err != nil {
 		return "", err
 	}
 	return hash, nil
 }
 
-func syncTimelineDir(path string) error {
+func syncDir(path string) error {
 	dir, err := os.Open(path)
 	if err != nil {
 		return err

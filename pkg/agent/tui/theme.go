@@ -34,6 +34,10 @@ var everforest = struct {
 	// bg_yellow, the palette's own surface for a highlighted region.
 	AttentionBg color.Color
 
+	// UserBg is the band under the human's own messages: between Surface and
+	// SurfaceAlt, lighter than the chat yet apart from inline code's Surface.
+	UserBg color.Color
+
 	// SelectionBg is the band a list cursor sits on. It is the green-tinted
 	// tone of the diff-insert surface, one step above SurfaceAlt, so a chosen
 	// row reads as chosen without a border to carry it.
@@ -42,6 +46,7 @@ var everforest = struct {
 	Background: lipgloss.Color("#272e33"),
 	Surface:    lipgloss.Color("#2e383c"),
 	SurfaceAlt: lipgloss.Color("#374145"),
+	UserBg:     lipgloss.Color("#323c41"),
 	Text:       lipgloss.Color("#d3c6aa"),
 	Muted:      lipgloss.Color("#859289"),
 	Faint:      lipgloss.Color("#7a8478"), // Everforest grey0, the terminal's bright black
@@ -89,22 +94,28 @@ type harnessStyles struct {
 	statusRow       lipgloss.Style
 	// One hue per agent kind, kept apart from the status colours: the kind says
 	// who runs the session, the status says what it is doing.
-	agentInteractive lipgloss.Style
-	agentSidecar     lipgloss.Style
-	agentLoop        lipgloss.Style
-	agentSwarm       lipgloss.Style
-	hitl             lipgloss.Style
-	hitlFlag         lipgloss.Style
-	hitlTitle        lipgloss.Style
-	hitlName         lipgloss.Style
-	hitlBody         lipgloss.Style
-	hitlMuted        lipgloss.Style
-	sessionName      lipgloss.Style
-	muted            lipgloss.Style
-	userMarker       lipgloss.Style
-	assistant        lipgloss.Style
-	imageBadge       lipgloss.Style
-	artifactBadge    lipgloss.Style
+	agentInteractive    lipgloss.Style
+	agentSidecar        lipgloss.Style
+	agentExperienceLoop lipgloss.Style
+	agentLoop           lipgloss.Style
+	agentSwarm          lipgloss.Style
+	hitl                lipgloss.Style
+	hitlFlag            lipgloss.Style
+	hitlTitle           lipgloss.Style
+	hitlName            lipgloss.Style
+	hitlBody            lipgloss.Style
+	hitlMuted           lipgloss.Style
+	sessionName         lipgloss.Style
+	muted               lipgloss.Style
+	recallTitle         lipgloss.Style
+	recallMeta          lipgloss.Style
+	recallWarn          lipgloss.Style
+	recallWhy           lipgloss.Style
+	recallIcon          lipgloss.Style
+	userMarker          lipgloss.Style
+	assistant           lipgloss.Style
+	imageBadge          lipgloss.Style
+	artifactBadge       lipgloss.Style
 	// sidecarBadge carries the attribution line a sidecar writes ahead of its
 	// answer: a chip reads as a header, where the raw brackets read as text.
 	sidecarBadge lipgloss.Style
@@ -176,13 +187,15 @@ func newHarnessStyles() harnessStyles {
 		// A session the engine holds and is not working on reads as "go", so it
 		// takes the palette's go colour; one that has ended takes the quieter
 		// aqua, which keeps "open and waiting" from reading as "finished".
-		statusOpen:       lipgloss.NewStyle().Foreground(everforest.Green),
-		statusConcluded:  lipgloss.NewStyle().Foreground(everforest.Aqua),
-		statusRow:        lipgloss.NewStyle().Foreground(everforest.Muted).PaddingRight(1),
-		agentInteractive: lipgloss.NewStyle().Foreground(everforest.Green),
-		agentSidecar:     lipgloss.NewStyle().Foreground(everforest.Blue),
-		agentLoop:        lipgloss.NewStyle().Foreground(everforest.Purple),
-		agentSwarm:       lipgloss.NewStyle().Foreground(everforest.Orange),
+		statusOpen:          lipgloss.NewStyle().Foreground(everforest.Green),
+		statusConcluded:     lipgloss.NewStyle().Foreground(everforest.Aqua),
+		statusRow:           lipgloss.NewStyle().Foreground(everforest.Muted).PaddingRight(1),
+		agentInteractive:    lipgloss.NewStyle().Foreground(everforest.Green),
+		agentSidecar:        lipgloss.NewStyle().Foreground(everforest.Blue),
+		agentExperienceLoop: lipgloss.NewStyle().Foreground(everforest.Purple),
+		agentLoop:           lipgloss.NewStyle().Foreground(everforest.Purple),
+		agentSwarm:          lipgloss.NewStyle().Foreground(everforest.Orange),
+
 		// A pending decision gets a tinted band instead of a border, so it reads
 		// as reserved space without any frame to get wrong. Every style on the
 		// band carries the band's own background: a foreground-only style would
@@ -197,6 +210,11 @@ func newHarnessStyles() harnessStyles {
 		// hue, so every colour on the session row is left to mean kind or status.
 		sessionName: lipgloss.NewStyle().Foreground(everforest.Text).Bold(true),
 		muted:       lipgloss.NewStyle().Foreground(everforest.Muted),
+		recallTitle: lipgloss.NewStyle().Foreground(everforest.Text).Bold(true),
+		recallMeta:  lipgloss.NewStyle().Foreground(everforest.Aqua),
+		recallWarn:  lipgloss.NewStyle().Foreground(everforest.Orange).Bold(true),
+		recallWhy:   lipgloss.NewStyle().Foreground(everforest.Yellow).Bold(true),
+		recallIcon:  lipgloss.NewStyle().Foreground(everforest.Purple),
 		userMarker:  lipgloss.NewStyle().Foreground(everforest.Blue).Bold(true),
 		assistant:   lipgloss.NewStyle().Foreground(everforest.Text),
 		imageBadge:  lipgloss.NewStyle().Background(everforest.Green).Foreground(everforest.Background).Bold(true),

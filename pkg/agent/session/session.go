@@ -83,6 +83,7 @@ type InfaiAgentSession struct {
 	fileManager     *actuators.FileManager
 	mcpManager      *actuators.MCPManager
 	browser         *browser.Session
+	stager          *memory.Stager
 	skillRegistry   *memory.SkillRegistry
 	taskChecklist   *memory.TaskChecklist
 
@@ -104,21 +105,68 @@ const userCanceledApprovalReason = "user canceled"
 func NewSession(
 	engineCtx context.Context,
 	id uuid.UUID,
-	parentId uuid.UUID,
 	name string,
-	l *slog.Logger,
-	userPrompt *string,
-	evalBashScript *string,
-	LimitAgentMaxTurns *uint64,
-	chosenModel contracts.ProvisionedModel,
+	kind contracts.AgentKind,
+	projectID uuid.UUID,
 	cwd string,
-	ss *store.SessionStore,
+	chosenModel contracts.ProvisionedModel,
+	sessionStore *store.SessionStore,
 	aeComms *comms.ISACChannel,
-	sessionAgentKind contracts.AgentKind,
-	mcpServers map[string]contracts.MCPServerConfig,
-	hitlPolicy *auditor.HITLPolicy,
-	browserSession *browser.Session,
+	l *slog.Logger,
+	opts ...SessionOption,
 ) (*InfaiAgentSession, error) {
+	config := collectSessionOptions(opts)
+	hitlPolicy, err := hitlPolicyFor(kind, config)
+	if err != nil {
+		return nil, err
+	}
+
+	var firstMessage *contracts.ChatMessage
+	var acceptanceScript *string
+	var maxTurns *uint64
+	var evalFunc func(context.Context) error
+
+	switch kind {
+	case contracts.ExperienceLoopAgent:
+		loop := config.experienceLoop
+		if loop == nil {
+			return nil, fmt.Errorf("%s sessions need WithExperienceLoop", kind)
+		}
+		firstMessage = &contracts.ChatMessage{Role: "user", LearningJob: &loop.job}
+		maxTurns = &loop.maxTurns
+		stager := memory.NewExperienceLoopStager()
+		loop.stager = stager
+		evalFunc = func(context.Context) error {
+			if stager.Concluded() {
+				return nil
+			}
+			return fmt.Errorf("the learning job is not concluded: call %s", contracts.ConcludeLearningsTool)
+		}
+
+	case contracts.SidecarLoopAgent, contracts.SingleLoopAgent:
+		loop := config.sidecarLoop
+		switch {
+		case loop == nil:
+			return nil, fmt.Errorf("%s sessions need WithSidecarLoop", kind)
+
+		case strings.TrimSpace(loop.task) == "":
+			return nil, fmt.Errorf("%s sessions need a task", kind)
+
+		case strings.TrimSpace(loop.acceptanceScript) == "":
+			return nil, fmt.Errorf("%s sessions need an acceptance script", kind)
+		}
+
+		task := contracts.NewUserMessage(loop.task)
+		firstMessage = &task
+		acceptanceScript, maxTurns = &loop.acceptanceScript, &loop.maxTurns
+		evalFunc = evals.NewEvalScriptHandler(cwd, loop.acceptanceScript)
+
+	default:
+		if config.sidecarLoop != nil {
+			return nil, fmt.Errorf("%s sessions take no loop option", kind)
+		}
+	}
+
 	model, err := models.ProvisionModelClient(chosenModel, cwd, id)
 	if err != nil {
 		return nil, err
@@ -128,48 +176,47 @@ func NewSession(
 	agentMailbox.AllowFilling()
 	agentMailbox.AllowDraining()
 
-	var evalFunc func(context.Context) error
-
-	switch sessionAgentKind {
-	case contracts.SidecarLoopAgent, contracts.SingleLoopAgent:
-		if userPrompt == nil || *userPrompt == "" {
-			return nil, fmt.Errorf("user prompt is needed for the %s", sessionAgentKind)
-		}
-		if err := agentMailbox.SendMessage(engineCtx, contracts.NewUserMessage(*userPrompt)); err != nil {
+	if firstMessage != nil {
+		if err := agentMailbox.SendMessage(engineCtx, *firstMessage); err != nil {
 			return nil, err
 		}
 		agentMailbox.PreventFilling()
-
-		if evalBashScript == nil || *evalBashScript == "" {
-			return nil, fmt.Errorf("eval bash script is needed for the agentKind: %s", sessionAgentKind)
-		}
-
-		evalFunc = evals.NewEvalScriptHandler(cwd, *evalBashScript)
 	}
 
 	now := time.Now().UTC()
 	meta := store.SessionMeta{
 		ID:             id,
-		ParentID:       parentId,
+		ParentID:       config.parentID,
 		Name:           name,
 		Provider:       model.GetModelSpecs().ProviderName(),
 		Model:          model.GetModelSpecs().Model().Id,
 		Cwd:            cwd,
+		ProjectID:      projectID,
 		CreatedAt:      now,
 		UpdatedAt:      now,
-		AgentKind:      sessionAgentKind,
-		EvalBashScript: evalBashScript,
-		MaxTurns:       LimitAgentMaxTurns,
+		AgentKind:      kind,
+		EvalBashScript: acceptanceScript,
+		MaxTurns:       maxTurns,
 	}
-	if err := ss.SaveMeta(meta); err != nil {
+	if err := sessionStore.SaveMeta(meta); err != nil {
 		return nil, err
 	}
-	timeline, err := ss.LoadSessionTimelineClient(id)
+	timeline, err := sessionStore.LoadSessionTimelineClient(id)
 	if err != nil {
 		return nil, err
 	}
 
-	sess, err := newRuntimeSession(engineCtx, l, model, meta, nil, timeline, ss, agentMailbox, aeComms, evalFunc, mcpServers, hitlPolicy, browserSession)
+	sess, err := newRuntimeSession(engineCtx, l, runtimeParts{
+		model:          model,
+		meta:           meta,
+		timeline:       timeline,
+		sessionStore:   sessionStore,
+		mailbox:        agentMailbox,
+		aeComms:        aeComms,
+		hitlPolicy:     hitlPolicy,
+		evalFunc:       evalFunc,
+		sessionOptions: config,
+	})
 	if err != nil {
 		_ = timeline.Close()
 		return nil, err
@@ -179,17 +226,21 @@ func NewSession(
 
 func NewResumedSession(
 	engineCtx context.Context,
-	l *slog.Logger,
-	chosenModel contracts.ProvisionedModel,
 	meta store.SessionMeta,
 	history []contracts.ChatMessage,
 	timeline *store.Timeline,
+	chosenModel contracts.ProvisionedModel,
 	sessionStore *store.SessionStore,
 	aeComms *comms.ISACChannel,
-	mcpServers map[string]contracts.MCPServerConfig,
-	hitlPolicy *auditor.HITLPolicy,
-	browserSession *browser.Session,
+	l *slog.Logger,
+	opts ...SessionOption,
 ) (*InfaiAgentSession, error) {
+	config := collectSessionOptions(opts)
+	hitlPolicy, err := hitlPolicyFor(meta.AgentKind, config)
+	if err != nil {
+		return nil, err
+	}
+
 	var provisionOpts []models.ProvisionOption
 	if meta.ClaudeCLIMeta != nil {
 		provisionOpts = append(provisionOpts, models.WithSessionClaudeCLIMeta(meta.ClaudeCLIMeta))
@@ -205,6 +256,8 @@ func NewResumedSession(
 	var evalFunc func(context.Context) error
 
 	switch meta.AgentKind {
+	case contracts.ExperienceLoopAgent:
+		agentMailbox.PreventFilling()
 	case contracts.SidecarLoopAgent, contracts.SingleLoopAgent:
 		agentMailbox.PreventFilling()
 
@@ -213,37 +266,43 @@ func NewResumedSession(
 		}
 	}
 
-	return newRuntimeSession(engineCtx, l, model, meta, history, timeline, sessionStore, agentMailbox, aeComms, evalFunc, mcpServers, hitlPolicy, browserSession)
+	return newRuntimeSession(engineCtx, l, runtimeParts{
+		model:          model,
+		meta:           meta,
+		history:        history,
+		timeline:       timeline,
+		sessionStore:   sessionStore,
+		mailbox:        agentMailbox,
+		aeComms:        aeComms,
+		hitlPolicy:     hitlPolicy,
+		evalFunc:       evalFunc,
+		sessionOptions: config,
+	})
 }
 
-func newRuntimeSession(
-	engineCtx context.Context,
-	l *slog.Logger,
-	model contracts.InfaiModelAdaptor,
-	meta store.SessionMeta,
-	history []contracts.ChatMessage,
-	timeline *store.Timeline,
-	sessionStore *store.SessionStore,
-	am *contracts.AgentMailbox,
-	aeComms *comms.ISACChannel,
-	evalFunc func(context.Context) error,
-	mcpServers map[string]contracts.MCPServerConfig,
-	hitlPolicy *auditor.HITLPolicy,
-	browserSession *browser.Session,
-) (*InfaiAgentSession, error) {
+type runtimeParts struct {
+	model          contracts.InfaiModelAdaptor
+	meta           store.SessionMeta
+	history        []contracts.ChatMessage
+	timeline       *store.Timeline
+	sessionStore   *store.SessionStore
+	mailbox        *contracts.AgentMailbox
+	aeComms        *comms.ISACChannel
+	hitlPolicy     *auditor.HITLPolicy
+	evalFunc       func(context.Context) error
+	sessionOptions sessionOptions
+}
+
+func newRuntimeSession(engineCtx context.Context, l *slog.Logger, parts runtimeParts) (*InfaiAgentSession, error) {
 	if engineCtx == nil {
 		return nil, errors.New("session: engine context is required")
 	}
-
 	status := contracts.SessionIdle
 	concluded := false
-	if meta.Conclusion != nil && contracts.IsInConcludedState(meta.AgentKind, meta.Conclusion.Status) {
-		status = meta.Conclusion.Status
-		concluded = true
-	}
 
-	if hitlPolicy == nil {
-		return nil, errors.New("session: a HITL policy is required")
+	if conclusion := parts.meta.Conclusion; conclusion != nil && contracts.IsInConcludedState(parts.meta.AgentKind, conclusion.Status) {
+		status = conclusion.Status
+		concluded = true
 	}
 
 	ctx, cancel := context.WithCancelCause(engineCtx)
@@ -254,73 +313,87 @@ func newRuntimeSession(
 		closeDone:                    make(chan struct{}),
 		userCancellation:             make(chan struct{}, 1),
 		pendingBackgroundSidecarLoop: make(map[uuid.UUID]string),
-		meta:                         meta,
+		meta:                         parts.meta,
 		status:                       status,
-		model:                        model,
-		timeline:                     timeline,
-		store:                        sessionStore,
-		hitlPolicy:                   hitlPolicy,
+		model:                        parts.model,
+		timeline:                     parts.timeline,
+		store:                        parts.sessionStore,
+		hitlPolicy:                   parts.hitlPolicy,
 		taskChecklist:                memory.NewTaskChecklist(),
-		activeTimeline:               append([]contracts.ChatMessage(nil), history...),
+		activeTimeline:               append([]contracts.ChatMessage(nil), parts.history...),
 		eventBus:                     make(chan contracts.EventStream, 256),
 		subscribers:                  make(map[*subscriber]struct{}),
-		aeComms:                      aeComms,
-		agentMailbox:                 am,
-		browser:                      browserSession,
+		aeComms:                      parts.aeComms,
+		agentMailbox:                 parts.mailbox,
+		browser:                      parts.sessionOptions.browser,
+	}
+	if loop := parts.sessionOptions.experienceLoop; loop != nil {
+		s.stager = loop.stager
 	}
 
 	var err error
-	s.fileManager, err = actuators.NewFileManager(meta.Cwd)
+	s.fileManager, err = actuators.NewFileManager(parts.meta.Cwd)
 	if err != nil {
 		cancel(err)
 		return nil, fmt.Errorf("session workspace: %w", err)
 	}
 	s.meta.Cwd = s.fileManager.Root()
-	if err := sessionStore.SaveMeta(s.meta); err != nil {
+	if err := parts.sessionStore.SaveMeta(s.meta); err != nil {
 		cancel(err)
 		return nil, err
 	}
 
-	s.configureFileTools()
-	s.skillRegistry, err = memory.LoadSkillRegistry(s.meta.Cwd)
-	if err != nil {
-		cancel(err)
-		return nil, fmt.Errorf("load skill registry: %w", err)
-	}
-	s.configureMemoryTools()
-	s.configureWebTools()
-	s.configureBrowserTools()
+	var systemPrompt string
 
-	if s.meta.AgentKind == contracts.InteractiveAgent {
-		s.configureDelegationTools()
-	}
-	if err := s.configureMCPTools(mcpServers); err != nil {
-		cancel(err)
-		return nil, err
-	}
+	if s.meta.AgentKind == contracts.ExperienceLoopAgent {
+		s.configureMemoryTools()
+		systemPrompt, err = prompts.GetExperienceLoopSystemPrompt()
+		if err != nil {
+			cancel(err)
+			return nil, err
+		}
+	} else {
+		s.configureFileTools()
+		s.skillRegistry, err = memory.LoadSkillRegistry(s.meta.Cwd)
+		if err != nil {
+			cancel(err)
+			return nil, fmt.Errorf("load skill registry: %w", err)
+		}
+		s.configureMemoryTools()
+		s.configureWebTools()
+		s.configureBrowserTools()
 
-	systemPrompt, err := prompts.GetBasicSystemPrompt(s.availableTools, s.availableSkills, s.meta.Cwd)
-	if err != nil {
-		cancel(err)
-		return nil, err
+		if s.meta.AgentKind == contracts.InteractiveAgent {
+			s.configureDelegationTools()
+		}
+		if err := s.configureMCPTools(parts.sessionOptions.mcpServers); err != nil {
+			cancel(err)
+			return nil, err
+		}
+
+		systemPrompt, err = prompts.GetBasicSystemPrompt(s.availableTools, s.availableSkills, s.meta.Cwd, parts.sessionOptions.memoryContext)
+		if err != nil {
+			cancel(err)
+			return nil, err
+		}
 	}
 
 	maxTurns := uint64(math.MaxUint32)
-	if meta.MaxTurns != nil {
-		maxTurns = *meta.MaxTurns
+	if s.meta.MaxTurns != nil {
+		maxTurns = *s.meta.MaxTurns
 	}
 	seed := sessionSeed(s.meta.ID)
 	opts := append(
 		[]agent.AgentOptions(nil),
-		agent.WithAutoCompaction(s.shouldCompact, s.autoCompact),
 		agent.WithMaxTurns(maxTurns),
 		agent.WithSeed(seed),
 	)
+	opts = append(opts, agent.WithAutoCompaction(s.shouldCompact, s.autoCompact))
 	if len(s.availableTools) > 0 {
 		opts = append(opts, agent.WithTools(s.availableTools...))
 	}
-	if evalFunc != nil {
-		opts = append(opts, agent.WithEval(evalFunc))
+	if parts.evalFunc != nil {
+		opts = append(opts, agent.WithEval(parts.evalFunc))
 	}
 
 	s.agent, err = agent.NewAgent(
@@ -378,6 +451,10 @@ func (s *InfaiAgentSession) Meta() store.SessionMeta {
 	meta := s.meta
 	meta.Offsprings = append([]uuid.UUID(nil), meta.Offsprings...)
 	return meta
+}
+
+func (s *InfaiAgentSession) SetProjectBriefUpdate(update contracts.ProjectBriefUpdate) {
+	s.agentMailbox.SetProjectBriefUpdate(update)
 }
 
 func (s *InfaiAgentSession) AddOffspring(id uuid.UUID) {
@@ -443,7 +520,7 @@ func (s *InfaiAgentSession) SelectBranch(eventID uuid.UUID) (contracts.TaskCheck
 	s.mu.Lock()
 	if s.meta.AgentKind == contracts.SidecarLoopAgent {
 		s.mu.Unlock()
-		return contracts.TaskChecklistState{}, errors.New("sidecar_loop sessions cannot select a branch")
+		return contracts.TaskChecklistState{}, errors.New(string(s.meta.AgentKind) + " sessions cannot select a branch")
 	}
 	if s.status != contracts.SessionIdle {
 		s.mu.Unlock()
@@ -529,7 +606,9 @@ func (s *InfaiAgentSession) Rename(name string) error {
 	return s.store.SaveMeta(meta)
 }
 
-func (s *InfaiAgentSession) EnqueueUserMessage(ctx context.Context, input contracts.UserInput) error {
+// EnqueueUserMessage sends a human message; recall, when set, is what the
+// harness recalled for it and never comes from the client.
+func (s *InfaiAgentSession) EnqueueUserMessage(ctx context.Context, input contracts.UserInput, recall *contracts.MemoryRecall) error {
 	if input.Empty() {
 		return fmt.Errorf("%w: message is required", harnessErr.ErrInvalidInput)
 	}
@@ -598,7 +677,9 @@ func (s *InfaiAgentSession) EnqueueUserMessage(ctx context.Context, input contra
 		input.Text = s.expandResourceReferences(ctx, input.Text)
 	}
 
-	if err := s.agentMailbox.SendMessage(ctx, contracts.NewUserMessageWithInput(input)); err != nil {
+	message := contracts.NewUserMessageWithInput(input)
+	message.MemoryRecall = recall
+	if err := s.agentMailbox.SendMessage(ctx, message); err != nil {
 		return err
 	}
 	return nil
@@ -686,7 +767,7 @@ func (s *InfaiAgentSession) ResolveApproval(id uuid.UUID, decision contracts.App
 	return nil
 }
 
-func (s *InfaiAgentSession) summaryMessageFromSidecarLoop() string {
+func (s *InfaiAgentSession) lastAnswer() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -748,38 +829,37 @@ func (s *InfaiAgentSession) reportStatusToParent(status contracts.SessionStatus)
 	parentID, id, name, kind := s.meta.ParentID, s.meta.ID, s.meta.Name, s.meta.AgentKind
 	s.mu.Unlock()
 
-	if parentID == uuid.Nil || kind != contracts.SidecarLoopAgent {
+	if parentID == uuid.Nil || (kind != contracts.SidecarLoopAgent && kind != contracts.ExperienceLoopAgent) {
 		return
 	}
 
-	payload, err := json.Marshal(contracts.SidecarStatus{ID: id, Name: name, AgentKind: kind, Status: status})
+	payload, err := json.Marshal(contracts.ChildStatus{ID: id, Name: name, AgentKind: kind, Status: status})
 	if err != nil {
-		s.l.Error("encode sidecar status", "session_id", id, "error", err)
+		s.l.Error("encode child status", "session_id", id, "error", err)
 		return
 	}
 	if err := s.aeComms.Send(s.ctx, &comms.AgentComm{
 		From:    id,
 		To:      parentID,
-		Kind:    comms.AgentCommKindSidecarStatus,
+		Kind:    comms.AgentCommKindChildStatus,
 		Payload: payload,
 	}); err != nil {
-		s.l.Warn("report sidecar status", "session_id", id, "parent", parentID, "error", err)
+		s.l.Warn("report child status", "session_id", id, "parent", parentID, "error", err)
 	}
 }
 
-func (s *InfaiAgentSession) sendSidecarLoopResult(ctx context.Context, response comms.DelegatedTaskResponse) {
-	if response.Name == "" {
-		s.mu.Lock()
-		response.Name = s.meta.Name
-		s.mu.Unlock()
-	}
+func (s *InfaiAgentSession) sendResultToParent(ctx context.Context, response comms.DelegatedTaskResponse) {
+	s.mu.Lock()
+	response.Name, response.AgentKind = s.meta.Name, s.meta.AgentKind
+	s.mu.Unlock()
+
 	payload, err := json.Marshal(response)
 	if err != nil {
-		s.l.ErrorContext(ctx, "encode sidecar result", "session_id", s.meta.ID, "error", err)
+		s.l.ErrorContext(ctx, "encode child result", "session_id", s.meta.ID, "error", err)
 		return
 	}
-	if err := s.aeComms.Send(ctx, &comms.AgentComm{From: s.meta.ID, To: s.meta.ParentID, Kind: comms.AgentCommKindResultSidecar, Payload: payload}); err != nil {
-		s.l.ErrorContext(ctx, "send sidecar result", "session_id", s.meta.ID, "error", err)
+	if err := s.aeComms.Send(ctx, &comms.AgentComm{From: s.meta.ID, To: s.meta.ParentID, Kind: comms.AgentCommKindChildResult, Payload: payload}); err != nil {
+		s.l.ErrorContext(ctx, "send child result", "session_id", s.meta.ID, "error", err)
 	}
 }
 
@@ -804,7 +884,7 @@ func (s *InfaiAgentSession) handlerForSessionEvents(ctx context.Context) {
 			contracts.EventMessageFromAgentInbox,
 			contracts.EventArtifact,
 			contracts.EventEvalResult,
-			contracts.EventSidecarStatus:
+			contracts.EventChildStatus:
 			s.mu.Lock()
 			s.inFlight = append(s.inFlight, event)
 			s.notifySubscribers(event)
@@ -856,12 +936,25 @@ func (s *InfaiAgentSession) handlerForSessionEvents(ctx context.Context) {
 				}
 				s.recordSessionConclusion(eventStatus, reason)
 
-				if s.meta.AgentKind == contracts.SidecarLoopAgent {
+				switch s.meta.AgentKind {
+				case contracts.ExperienceLoopAgent:
+					outcome := ""
+					if s.stager != nil {
+						outcome = s.stager.Outcome()
+					}
+					if outcome == "" {
+						outcome = "the learning job ended without a conclusion"
+					}
+					s.sendResultToParent(ctx, comms.DelegatedTaskResponse{
+						From: s.meta.ID, Status: eventStatus, Summary: outcome,
+					})
+
+				case contracts.SidecarLoopAgent:
 					response := comms.DelegatedTaskResponse{
 						From:          s.meta.ID,
 						Status:        eventStatus,
 						Eval:          lastEval,
-						Summary:       s.summaryMessageFromSidecarLoop(),
+						Summary:       s.lastAnswer(),
 						TaskChecklist: s.taskChecklistSnapshot(),
 					}
 					switch {
@@ -872,7 +965,7 @@ func (s *InfaiAgentSession) handlerForSessionEvents(ctx context.Context) {
 					case response.Summary == "":
 						response.Error = "sidecar completed without an answer"
 					}
-					s.sendSidecarLoopResult(ctx, response)
+					s.sendResultToParent(ctx, response)
 				}
 			}
 
@@ -989,16 +1082,20 @@ func (s *InfaiAgentSession) handlerForSessionEvents(ctx context.Context) {
 			s.inFlight = append(s.inFlight, event)
 			s.notifySubscribers(event)
 			s.mu.Unlock()
-			if s.meta.AgentKind == contracts.SidecarLoopAgent {
-				s.sendSidecarLoopResult(ctx, comms.DelegatedTaskResponse{
+
+			switch s.meta.AgentKind {
+			case contracts.SidecarLoopAgent:
+				s.sendResultToParent(ctx, comms.DelegatedTaskResponse{
 					From:          s.meta.ID,
 					Status:        contracts.SessionTombstone,
 					Error:         reason,
-					Summary:       s.summaryMessageFromSidecarLoop(),
+					Summary:       s.lastAnswer(),
 					Eval:          s.lastEvalResult(),
 					TaskChecklist: s.taskChecklistSnapshot(),
 				})
+				// TODO: we do need experience_loop na?
 			}
+
 			// Before the cancel: a report sent after it has no live session to
 			// carry it.
 			s.reportStatusToParent(status)
@@ -1110,7 +1207,7 @@ func (s *InfaiAgentSession) subscribeForAgentMessages() {
 		}
 		if err := s.agentMailbox.SendMessage(s.ctx, contracts.NewSidecarAgentResponse(
 			delegate.SidecarLoopRespAsNonToolCallResult(response),
-			delegate.SidecarAttribution(response.Name, response.From),
+			delegate.ChildAttribution(response.Name, response.From),
 		)); err != nil {
 			s.mu.Unlock()
 			s.l.ErrorContext(s.ctx, "could not deliver a sidecar answer", "session_id", s.meta.ID, "agent_id", response.From, "error", err)
@@ -1125,13 +1222,13 @@ func (s *InfaiAgentSession) subscribeForAgentMessages() {
 		return
 	}
 
-	unsubscribeStatus, err := s.aeComms.Subscribe(comms.AgentCommKindSidecarStatus, func(ac *comms.AgentComm) {
-		var status contracts.SidecarStatus
+	unsubscribeStatus, err := s.aeComms.Subscribe(comms.AgentCommKindChildStatus, func(ac *comms.AgentComm) {
+		var status contracts.ChildStatus
 		if err := json.Unmarshal(ac.Payload, &status); err != nil {
-			s.l.WarnContext(s.ctx, "dropping undecodable sidecar status", "session_id", s.meta.ID, "error", err)
+			s.l.WarnContext(s.ctx, "dropping undecodable child status", "session_id", s.meta.ID, "error", err)
 			return
 		}
-		event := contracts.EventStream{Kind: contracts.EventSidecarStatus, Timestamp: time.Now().UTC(), Sidecar: &status}
+		event := contracts.EventStream{Kind: contracts.EventChildStatus, Timestamp: time.Now().UTC(), Child: &status}
 		s.publish(event)
 	})
 	if err != nil {
@@ -1153,8 +1250,8 @@ func (s *InfaiAgentSession) settleBackgroundSidecars() {
 
 	for id, name := range s.pendingBackgroundSidecarLoop {
 		message := contracts.NewSidecarAgentResponse(
-			delegate.SidecarLoopRespAsNonToolCallResult(comms.DelegatedTaskResponse{From: id, Name: name, Status: contracts.SessionTombstone, Error: "session closed"}),
-			delegate.SidecarAttribution(name, id),
+			delegate.SidecarLoopRespAsNonToolCallResult(comms.DelegatedTaskResponse{From: id, Name: name, AgentKind: contracts.SidecarLoopAgent, Status: contracts.SessionTombstone, Error: "session closed"}),
+			delegate.ChildAttribution(name, id),
 		)
 		if _, err := s.timeline.AppendToHead(store.Record{Kind: store.KindMessage, Timestamp: time.Now().UTC(), Message: &message}); err != nil {
 			s.l.Error("persist closed sidecar answer", "session_id", s.meta.ID, "sidecar_id", id, "error", err)

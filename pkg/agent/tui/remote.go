@@ -594,6 +594,49 @@ func (c *RemoteClient) RenameSession(ctx context.Context, id uuid.UUID, name str
 	return &meta, nil
 }
 
+func (c *RemoteClient) HasPersona(ctx context.Context) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v1/persona", nil)
+	if err != nil {
+		return false, err
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	}
+	return false, readAPIError(resp)
+}
+
+func (c *RemoteClient) SetPersona(ctx context.Context, text string) error {
+	return c.postJSONInto(ctx, "/v1/persona", glue.Persona{Text: text}, http.StatusNoContent, nil)
+}
+
+func (c *RemoteClient) ListProjects(ctx context.Context) ([]store.Project, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v1/projects", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, readAPIError(resp)
+	}
+	var out []store.Project
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *RemoteClient) ListSessions(ctx context.Context) ([]contracts.SessionSummary, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v1/sessions", nil)
 	if err != nil {
