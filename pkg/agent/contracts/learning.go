@@ -38,28 +38,31 @@ type GetProjectBriefArgs struct {
 }
 
 type AddMemoryArgs struct {
-	Scope       Scope       `json:"scope"`
-	Title       string      `json:"title"`
-	Description string      `json:"description"`
-	Condition   string      `json:"condition"`
-	Exception   string      `json:"exception,omitempty"`
-	Triggers    []string    `json:"triggers"`
-	Tags        []string    `json:"tags,omitempty"`
-	Body        string      `json:"body,omitempty"`
-	Generalizes []uuid.UUID `json:"generalizes,omitempty"`
+	Scope        Scope       `json:"scope"`
+	Title        string      `json:"title"`
+	Description  string      `json:"description"`
+	Condition    string      `json:"condition"`
+	Exception    string      `json:"exception,omitempty"`
+	Triggers     []string    `json:"triggers"`
+	Tags         []string    `json:"tags,omitempty"`
+	Body         string      `json:"body,omitempty"`
+	Generalizes  []uuid.UUID `json:"generalizes,omitempty"`
+	ExperienceID uuid.UUID   `json:"experience_id"`
 }
 
 type UpdateMemoryArgs struct {
-	ID                uuid.UUID    `json:"id"`
-	Title             *string      `json:"title,omitempty"`
-	Description       *string      `json:"description,omitempty"`
-	Condition         *string      `json:"condition,omitempty"`
-	Exception         *string      `json:"exception,omitempty"`
-	Triggers          *[]string    `json:"triggers,omitempty"`
-	Tags              *[]string    `json:"tags,omitempty"`
-	Body              *string      `json:"body,omitempty"`
-	MoveToSharedScope bool         `json:"move_to_shared_scope,omitempty"`
-	Generalizes       *[]uuid.UUID `json:"generalizes,omitempty"`
+	ID                  uuid.UUID    `json:"id"`
+	Title               *string      `json:"title,omitempty"`
+	Description         *string      `json:"description,omitempty"`
+	Condition           *string      `json:"condition,omitempty"`
+	Exception           *string      `json:"exception,omitempty"`
+	Triggers            *[]string    `json:"triggers,omitempty"`
+	Tags                *[]string    `json:"tags,omitempty"`
+	Body                *string      `json:"body,omitempty"`
+	MoveToSharedScope   bool         `json:"move_to_shared_scope,omitempty"`
+	Generalizes         *[]uuid.UUID `json:"generalizes,omitempty"`
+	AddExperienceIDs    []uuid.UUID  `json:"add_experience_ids,omitempty"`
+	RemoveExperienceIDs []uuid.UUID  `json:"remove_experience_ids,omitempty"`
 }
 
 type DeleteMemoryArgs struct {

@@ -16,7 +16,7 @@ func ExperienceLoopTools() []contracts.Tool {
 	return []contracts.Tool{
 		{
 			Name:        string(contracts.SearchSimilarMemoriesTool),
-			Description: "Search stored memories of every project for rules close to a query. Returns ids, titles, scopes and why each matched; open one with get_memory. Use it before adding a memory.",
+			Description: "Search memories of every project.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"query": map[string]any{
 					"type":        "string",
@@ -30,7 +30,7 @@ func ExperienceLoopTools() []contracts.Tool {
 		},
 		{
 			Name:        string(contracts.SearchSimilarExperiencesTool),
-			Description: "Search every stored experience; experiences have no scope, so a hit may come from any project. Returns ids, summaries and why each matched; open one with info_experience.",
+			Description: "Search every experience.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"query": map[string]any{
 					"type":        "string",
@@ -44,41 +44,41 @@ func ExperienceLoopTools() []contracts.Tool {
 		},
 		{
 			Name:        string(contracts.GetMemoryTool),
-			Description: "Open one stored or staged memory in full: its fields, links, the experiences behind it, and whether the brief cites it.",
+			Description: "Open a memory in full, with its links and evidence.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"id": map[string]any{
 					"type":        "string",
-					"description": "The memory's id, as returned by a search or shown in the staged draft.",
+					"description": "The memory's id.",
 				},
 			}, []string{"id"}),
 		},
 		{
 			Name:        string(contracts.InfoExperienceTool),
-			Description: "Open one experience in full, with the memories of any project that cite it.",
+			Description: "Open an experience in full, with the memories citing it.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"id": map[string]any{
 					"type":        "string",
-					"description": "The experience's id, from a search or the staged draft.",
+					"description": "The experience's id.",
 				},
 			}, []string{"id"}),
 		},
 		{
 			Name:        string(contracts.GetProjectBriefTool),
-			Description: "Show a project's brief with its revision and the memories it is built from; defaults to this session's project.",
+			Description: "Show a project's brief, revision and sources.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"project_id": map[string]any{
 					"type":        "string",
-					"description": "The project's id; omit for this session's project. Another project's brief can only be read or updated if it already exists.",
+					"description": "The project's id; omit for this session's project.",
 				},
 			}, nil),
 		},
 		{
 			Name:        string(contracts.UpdateProjectBriefTool),
-			Description: "Stage a new project brief, replacing all five sections. Read it with get_project_brief first and pass the revision you saw; nothing is saved until conclude_learnings.",
+			Description: "Stage a full replacement of a project's brief.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"project_id": map[string]any{
 					"type":        "string",
-					"description": "The project's id; omit for this session's project. Another project's brief can only be read or updated if it already exists.",
+					"description": "The project's id; omit for this session's project.",
 				},
 				"revision": map[string]any{
 					"type":        "integer",
@@ -98,7 +98,7 @@ func ExperienceLoopTools() []contracts.Tool {
 				},
 				"decisions": map[string]any{
 					"type":        "string",
-					"description": "Settled choices, their reason and the standing constraints. At most 300 characters.",
+					"description": "Settled choices and their reasons. At most 300 characters.",
 				},
 				"architecture": map[string]any{
 					"type":        "string",
@@ -107,18 +107,18 @@ func ExperienceLoopTools() []contracts.Tool {
 				"sources": map[string]any{
 					"type":        "array",
 					"items":       map[string]any{"type": "string"},
-					"description": "Ids of the memories this brief rests on. Replaces the current list; a memory named here reports this brief as an impact when it changes.",
+					"description": "Memory ids the brief rests on; replaces the current list.",
 				},
 			}, []string{"revision"}),
 		},
 		{
 			Name:        string(contracts.CurrentStagedLearningsTool),
-			Description: "Show everything staged in this job so far, as a summary of what would be saved, and what still has to be resolved.",
+			Description: "Show the staged draft and its open impacts.",
 			Parameters:  contracts.ToolParameterObjectSchema(nil, nil),
 		},
 		{
 			Name:        string(contracts.AddMemoryTool),
-			Description: "Stage a new memory: one rule, when X prefer Y unless Z. Nothing is saved until conclude_learnings; the answer lists what the addition impacts.",
+			Description: "Stage a new rule: when X prefer Y unless Z.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"scope": map[string]any{
 					"type":        "string",
@@ -158,13 +158,17 @@ func ExperienceLoopTools() []contracts.Tool {
 				"generalizes": map[string]any{
 					"type":        "array",
 					"items":       map[string]any{"type": "string"},
-					"description": "Ids of up to 2 stored memories this rule generalizes to. The broader rule is reached automatically when this one is recalled.",
+					"description": "Up to 2 broader memory ids.",
 				},
-			}, []string{"scope", "title", "description", "condition", "triggers"}),
+				"experience_id": map[string]any{
+					"type":        "string",
+					"description": "The experience this rule rests on.",
+				},
+			}, []string{"scope", "title", "description", "condition", "triggers", "experience_id"}),
 		},
 		{
 			Name:        string(contracts.UpdateMemoryTool),
-			Description: "Stage a change to a stored or staged memory, giving only the fields to change. Nothing is saved until conclude_learnings.",
+			Description: "Stage changes to a memory; give only the fields that change.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"id": map[string]any{
 					"type":        "string",
@@ -202,18 +206,28 @@ func ExperienceLoopTools() []contracts.Tool {
 				},
 				"move_to_shared_scope": map[string]any{
 					"type":        "boolean",
-					"description": "Set true to move this project memory to the shared scope, so it applies to every project. (Irreversible: if sure 100% commit)",
+					"description": "Move to shared scope; cannot be undone.",
 				},
 				"generalizes": map[string]any{
 					"type":        "array",
 					"items":       map[string]any{"type": "string"},
-					"description": "Ids of up to 2 stored memories this rule generalizes to. Replaces only the generalizes links; the memories' evidence is kept. Omit to leave them unchanged.",
+					"description": "Up to 2 broader memory ids; replaces the current ones.",
+				},
+				"add_experience_ids": map[string]any{
+					"type":        "array",
+					"items":       map[string]any{"type": "string"},
+					"description": "Experience ids to add to its evidence.",
+				},
+				"remove_experience_ids": map[string]any{
+					"type":        "array",
+					"items":       map[string]any{"type": "string"},
+					"description": "Evidence ids to drop; an experience left uncited is deleted.",
 				},
 			}, []string{"id"}),
 		},
 		{
 			Name:        string(contracts.DeleteMemoryTool),
-			Description: "Stage the removal of a memory, or drop one staged in this job, with a reason. Nothing is saved until conclude_learnings.",
+			Description: "Stage removing a memory.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"id": map[string]any{
 					"type":        "string",
@@ -221,13 +235,13 @@ func ExperienceLoopTools() []contracts.Tool {
 				},
 				"reason": map[string]any{
 					"type":        "string",
-					"description": "Why it is removed; the user reads this at approval.",
+					"description": "Why; shown at approval.",
 				},
 			}, []string{"id", "reason"}),
 		},
 		{
 			Name:        string(contracts.AddExperienceTool),
-			Description: "Stage the experience behind these memories: what happened and why it matters. It carries no project, so a memory of any project may cite it. One per job; nothing is saved until conclude_learnings.",
+			Description: "Stage this job's one experience; memories cite it by its id.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"summary": map[string]any{
 					"type":        "string",
@@ -250,7 +264,7 @@ func ExperienceLoopTools() []contracts.Tool {
 		},
 		{
 			Name:        string(contracts.DeleteExperienceTool),
-			Description: "Stage the removal of an experience, or drop one staged in this job, with a reason; the memories that cite it are listed as impacts.",
+			Description: "Stage removing an experience.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"id": map[string]any{
 					"type":        "string",
@@ -258,13 +272,13 @@ func ExperienceLoopTools() []contracts.Tool {
 				},
 				"reason": map[string]any{
 					"type":        "string",
-					"description": "Why it is removed; the user reads this at approval.",
+					"description": "Why; shown at approval.",
 				},
 			}, []string{"id", "reason"}),
 		},
 		{
 			Name:        string(contracts.ConcludeLearningsTool),
-			Description: "Validate everything staged, ask the user to approve it, and save it. Ends the job.",
+			Description: "Save the staged draft after approval; ends the job.",
 			Parameters:  contracts.ToolParameterObjectSchema(nil, nil),
 		},
 	}
@@ -500,6 +514,9 @@ func ParseAddMemory(tc contracts.ToolCall) (contracts.AddMemoryArgs, error) {
 	if err := checkGeneralizes("add_memory", args.Generalizes); err != nil {
 		return contracts.AddMemoryArgs{}, err
 	}
+	if args.ExperienceID == uuid.Nil {
+		return contracts.AddMemoryArgs{}, errors.New("add_memory requires experience_id: stage the experience with add_experience first and pass its id")
+	}
 	return args, nil
 }
 
@@ -527,7 +544,7 @@ func ParseUpdateMemory(tc contracts.ToolCall) (contracts.UpdateMemoryArgs, error
 	}
 
 	if args.Title == nil && args.Description == nil && args.Condition == nil && args.Exception == nil &&
-		args.Triggers == nil && args.Tags == nil && args.Body == nil && !args.MoveToSharedScope && args.Generalizes == nil {
+		args.Triggers == nil && args.Tags == nil && args.Body == nil && !args.MoveToSharedScope && args.Generalizes == nil && len(args.AddExperienceIDs) == 0 && len(args.RemoveExperienceIDs) == 0 {
 		return contracts.UpdateMemoryArgs{}, errors.New("update_memory requires at least one field to change")
 	}
 	return args, nil
