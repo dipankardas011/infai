@@ -82,7 +82,7 @@ func memoryToolPreview(name, arguments string) (preview string, ok bool) {
 		if !ok {
 			return "", false
 		}
-		return "[" + string(args.Scope) + "] " + args.Title + "\n" + args.Description, true
+		return "[" + string(args.Scope) + "] " + args.Title + "\n" + args.Description + "\nevidence  " + args.ExperienceID.String(), true
 
 	case contracts.UpdateMemoryTool:
 		args, ok := decodeToolArguments[contracts.UpdateMemoryArgs](arguments)
@@ -106,6 +106,12 @@ func memoryToolPreview(name, arguments string) (preview string, ok bool) {
 		lines := []string{args.ID.String(), "changes  " + strings.Join(changed, ", ")}
 		if args.Title != nil {
 			lines = append(lines, "title  "+*args.Title)
+		}
+		for _, id := range args.AddExperienceIDs {
+			lines = append(lines, "evidence  + "+id.String())
+		}
+		for _, id := range args.RemoveExperienceIDs {
+			lines = append(lines, "evidence  - "+id.String())
 		}
 		return strings.Join(lines, "\n"), true
 

@@ -89,7 +89,7 @@ func (s *Stager) Request(tc contracts.ToolCall) (LearningRequest, error) {
 		return LearningRequest{}, errJobConcluded
 	}
 	if tc.Function.Name == contracts.ConcludeLearningsTool && !experienceCited(s.draft) {
-		return LearningRequest{}, fmt.Errorf("the staged experience %s is cited by no memory: add a memory after the experience so it links to it, or delete the experience", s.draft.Experience.ID)
+		return LearningRequest{}, fmt.Errorf("the staged experience %s is cited by no memory: pass its id as experience_id to add_memory or update_memory, or delete the experience", s.draft.Experience.ID)
 	}
 	return LearningRequest{ToolCall: tc, Draft: s.draft}, nil
 }
@@ -301,6 +301,9 @@ func (d *DraftEditor) AddMemory(args contracts.AddMemoryArgs) (contracts.MemoryR
 	if err := d.checkMemoryIDs("generalizes", args.Generalizes); err != nil {
 		return contracts.MemoryResponse{}, err
 	}
+	if err := d.checkExperienceID(args.ExperienceID); err != nil {
+		return contracts.MemoryResponse{}, err
+	}
 
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -320,12 +323,9 @@ func (d *DraftEditor) AddMemory(args contracts.AddMemoryArgs) (contracts.MemoryR
 		Body: args.Body,
 	}
 
-	links := store.LinkSet{}
+	links := store.LinkSet{args.ExperienceID: store.EdgeEvidencedBy}
 	for _, id := range args.Generalizes {
 		links[id] = store.EdgeGeneralizes
-	}
-	if d.draft.Experience != nil {
-		links[d.draft.Experience.ID] = store.EdgeEvidencedBy
 	}
 	d.draft.Links[id] = links
 
@@ -392,6 +392,12 @@ func (d *DraftEditor) UpdateMemory(args contracts.UpdateMemoryArgs) (contracts.M
 			return contracts.MemoryResponse{}, errors.New("update_memory: generalizes cannot name the memory itself")
 		}
 		d.draft.Links[args.ID] = d.replaceGeneralizesLinks(args.ID, *args.Generalizes)
+	}
+
+	if len(args.AddExperienceIDs) > 0 || len(args.RemoveExperienceIDs) > 0 {
+		if err := d.updateEvidence(args.ID, args.AddExperienceIDs, args.RemoveExperienceIDs); err != nil {
+			return contracts.MemoryResponse{}, err
+		}
 	}
 
 	if inAdded {
@@ -754,6 +760,54 @@ func (d *DraftEditor) checkMemoryIDs(field string, ids []uuid.UUID) error {
 		if _, ok := d.memoryByID(id); !ok {
 			return fmt.Errorf("%s: %s is not a memory; find memory ids with %s", field, id, contracts.SearchSimilarMemoriesTool)
 		}
+	}
+	return nil
+}
+
+func (d *DraftEditor) updateEvidence(memoryID uuid.UUID, add, remove []uuid.UUID) error {
+	added := ds.NewSet[uuid.UUID]()
+	for _, id := range add {
+		if err := d.checkExperienceID(id); err != nil {
+			return fmt.Errorf("add_experience_ids: %w", err)
+		}
+		added.Add(id)
+	}
+
+	current := d.outgoingLinks(memoryID)
+	for _, id := range remove {
+		if added.Exists(id) {
+			return fmt.Errorf("experience %s is both added and removed", id)
+		}
+		if current[id] != store.EdgeEvidencedBy {
+			return fmt.Errorf("remove_experience_ids: %s is not evidence of memory %s; get_memory lists its evidence", id, memoryID)
+		}
+	}
+
+	links := maps.Clone(current)
+	for _, id := range remove {
+		delete(links, id)
+	}
+	for _, id := range added.ToSlice() {
+		links[id] = store.EdgeEvidencedBy
+	}
+	d.draft.Links[memoryID] = links
+	return nil
+}
+
+func (d *DraftEditor) checkExperienceID(id uuid.UUID) error {
+	if d.draft.Experience != nil && d.draft.Experience.ID == id {
+		return nil
+	}
+	if _, ok := d.memoryByID(id); ok {
+		return fmt.Errorf("experience_id takes an experience id; %s is a memory", id)
+	}
+
+	if slices.ContainsFunc(d.draft.DeletedExperiences, func(deleted contracts.DeletedExperience) bool { return deleted.ID == id }) {
+		return fmt.Errorf("experience_id: experience %s is staged for deletion in this job", id)
+	}
+
+	if _, ok := d.store.Experience(id); !ok {
+		return fmt.Errorf("experience_id: %s is not an experience; stage one with %s or find one with %s", id, contracts.AddExperienceTool, contracts.SearchSimilarExperiencesTool)
 	}
 	return nil
 }
