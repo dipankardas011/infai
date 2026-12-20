@@ -384,6 +384,12 @@
       "date": "2026-12-11",
       "text": "Still WIP for infaiw memory",
       "url": "https://x.com/DipankarDas011/status/2131110458044350614"
+    },
+    {
+      "day": "65-70",
+      "date": "2026-12-19",
+      "text": "Got Infaiw memory working, WIP for self learning",
+      "url": "https://x.com/DipankarDas011/status/2134339713863700592"
     }
   ],
   "releases": [
@@ -602,6 +608,10 @@
     {
       "tag": "v0.36.0",
       "date": "2026-11-23"
+    },
+    {
+      "tag": "v0.37.0",
+      "date": "2026-12-20"
     }
   ]
 }
