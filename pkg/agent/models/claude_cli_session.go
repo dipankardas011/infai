@@ -77,11 +77,11 @@ type claudeResumeState struct {
 func (c *claudeCLI) planTurn(history []contracts.ChatMessage, systemPrompt string) claudeTurn {
 	conversation := &c.conversation
 	// A fresh turn uses the infai UUID only while this adaptor has not
-	// completed a turn. After that the id may exist on disk, so a new
+	// completed or failed a turn. After that the id may exist on disk, so a new
 	// generation needs a new UUID. An in-use id from an earlier process is
 	// caught by the CLI's "already in use" error and retried the same way.
 	fresh := claudeTurn{full: claudeTurnInputOf(c.model.Model(), history), sessionID: conversation.id}
-	if conversation.sent > 0 || fresh.sessionID == "" {
+	if conversation.dirty || conversation.sent > 0 || fresh.sessionID == "" {
 		fresh.sessionID = uuid.NewString()
 	}
 	if conversation.dirty || conversation.id == "" ||

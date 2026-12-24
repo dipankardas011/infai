@@ -113,12 +113,6 @@ func (c *claudeCLI) attempts(ctx context.Context, systemPrompt string, turn clau
 		if err == nil || !last.Retryable || attempt == claudeMaxAttempts {
 			return last, err
 		}
-		if opts != nil && opts.OnDelta != nil {
-			notice := fmt.Sprintf("Claude is retrying (attempt %d/%d)", attempt+1, claudeMaxAttempts)
-			if opts.OnDelta(contracts.EventProviderEvent, notice) {
-				return last, harnessErr.ErrTurnCanceled
-			}
-		}
 		timer := time.NewTimer(c.retryDelay())
 		select {
 		case <-ctx.Done():
