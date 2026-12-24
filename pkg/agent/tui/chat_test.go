@@ -2109,15 +2109,8 @@ func TestApprovalKeysAnswerTheDecision(t *testing.T) {
 	if m.approval != nil {
 		t.Fatal("approval still pending after a denial")
 	}
-	last := m.blocks[len(m.blocks)-1]
-	if last.role != "event" {
-		t.Fatalf("approval transcript role = %q, want event", last.role)
-	}
-	if !strings.Contains(last.text, "deny_with_reason") || !strings.Contains(last.text, "delete only inside build") {
-		t.Fatalf("transcript recorded %q", last.text)
-	}
-	if rendered, want := m.renderBlock(&last, 80, false), m.styles.event.Width(80).Render("◆ "+last.text); rendered != want {
-		t.Fatal("approval event is not rendered with the event color")
+	if len(m.blocks) != 0 {
+		t.Fatalf("approval added redundant transcript blocks: %+v", m.blocks)
 	}
 }
 

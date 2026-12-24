@@ -494,7 +494,10 @@ type codexStreamEvent struct {
 	ItemID   string          `json:"item_id"`
 	Item     json.RawMessage `json:"item"`
 	Response struct {
-		Status string            `json:"status"`
+		Status            string `json:"status"`
+		IncompleteDetails *struct {
+			Reason string `json:"reason"`
+		} `json:"incomplete_details"`
 		Output []codexOutputItem `json:"output"`
 		Error  *struct {
 			Code    string `json:"code"`
@@ -646,16 +649,27 @@ func (o *openAICodexResponsesAPI) readStream(ctx context.Context, body io.Reader
 		case "error":
 			return contracts.ChatMessage{}, nil, codexStreamError(value)
 		case "response.failed":
-			return contracts.ChatMessage{}, nil, codexStreamError(value)
+			return contracts.ChatMessage{}, value.Response.Usage.tokenUsage(), codexStreamError(value)
 		case "response.completed", "response.done", "response.incomplete":
+			usage = value.Response.Usage.tokenUsage()
 			if value.Response.Error != nil {
-				return contracts.ChatMessage{}, nil, codexStreamError(value)
+				return contracts.ChatMessage{}, usage, codexStreamError(value)
 			}
 			if value.Type == "response.incomplete" || (value.Response.Status != "" && value.Response.Status != "completed") {
-				return contracts.ChatMessage{}, nil, fmt.Errorf("openai codex responses api: response ended with status %q", value.Response.Status)
+				status := value.Response.Status
+				if status == "" {
+					status = strings.TrimPrefix(value.Type, "response.")
+				}
+				detail := ""
+				if value.Response.IncompleteDetails != nil {
+					detail = value.Response.IncompleteDetails.Reason
+				}
+				if detail == "" {
+					detail = "the provider supplied no reason"
+				}
+				return contracts.ChatMessage{}, usage, fmt.Errorf("openai codex responses api: response ended with status %q: %s; no partial tool calls were accepted", status, detail)
 			}
 			terminal = true
-			usage = value.Response.Usage.tokenUsage()
 			for _, item := range value.Response.Output {
 				if err := collectArtifact(item); err != nil {
 					return contracts.ChatMessage{}, nil, err

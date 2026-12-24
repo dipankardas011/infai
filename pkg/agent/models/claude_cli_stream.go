@@ -65,6 +65,7 @@ type claudeStreamEvent struct {
 	Subtype          string          `json:"subtype"`
 	IsError          bool            `json:"is_error"`
 	Result           string          `json:"result"`
+	Errors           []string        `json:"errors"`
 	Error            json.RawMessage `json:"error"`
 	StructuredOutput json.RawMessage `json:"structured_output"`
 	Event            struct {
@@ -255,7 +256,14 @@ func decodeClaudeStream(ctx context.Context, reader io.Reader, opts *contracts.G
 			}
 			output, err := decodeClaudeOutput(event.StructuredOutput)
 			if err != nil {
-				return result, err
+				detail := strings.TrimSpace(strings.Join([]string{event.Subtype, event.Result, string(event.Error), strings.Join(event.Errors, "; "), result.RateLimit}, " "))
+				if result.NativeText != "" {
+					detail += "; assistant text: " + result.NativeText
+				}
+				if detail == "" {
+					detail = "the CLI supplied no further details"
+				}
+				return result, fmt.Errorf("%w (result details: %s); expected schema output from the CLI; no unvalidated tool content was accepted", err, detail)
 			}
 			result.Output = output
 		}
@@ -306,14 +314,11 @@ func claudeUsageEmpty(usage claudeTokenUsage) bool {
 // claudeResultError turns a failed result event into an actionable error,
 // marking overload and 5xx failures as retryable.
 func claudeResultError(event claudeStreamEvent, result *claudeStreamResult) error {
-	message := event.Result
-	if message == "" && len(event.Error) > 0 {
-		message = string(event.Error)
-	}
+	message := strings.TrimSpace(strings.Join([]string{event.Result, string(event.Error), strings.Join(event.Errors, "; ")}, " "))
 	if result.RateLimit != "" {
 		// The CLI sometimes puts a precise reset or plan note in the result
 		// text; keep it rather than discarding what we were handed.
-		if detail := strings.TrimSpace(event.Result); detail != "" {
+		if detail := message; detail != "" {
 			return fmt.Errorf("claude cli: %s: %s", result.RateLimit, detail)
 		}
 		return errors.New("claude cli: " + result.RateLimit)

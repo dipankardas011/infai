@@ -107,7 +107,7 @@ func (m *chatModel) typeApprovalReason() tea.Cmd {
 	return nil
 }
 
-// resolveApproval answers the pending decision and records what was answered.
+// resolveApproval answers the pending decision; tool results retain denials and reasons.
 func (m *chatModel) resolveApproval(decision, reason string) tea.Cmd {
 	approval := m.approval
 	if approval == nil {
@@ -119,11 +119,6 @@ func (m *chatModel) resolveApproval(decision, reason string) tea.Cmd {
 	m.approvalReason = false
 	m.approvalDraft = ""
 	m.refreshComposerState()
-	note := "Approval " + decision
-	if reason != "" {
-		note += ": " + reason
-	}
-	m.blocks = append(m.blocks, block{role: "event", text: note})
 	m.refreshTranscript(true)
 	m.reflow()
 	return resolveApprovalCmd(m.ctx, m.client, approval, decision, reason)
