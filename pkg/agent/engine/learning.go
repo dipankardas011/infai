@@ -67,12 +67,6 @@ func (e *InfaiAgentEngine) createLearningSession(parentID uuid.UUID, report cont
 		return uuid.Nil, errors.New("learning parent is not active")
 	}
 
-	for _, kind := range e.children[parentID] {
-		if kind == comms.AgentCommKindLearnFromExperience {
-			return uuid.Nil, errors.New("a learning job is already running for this session")
-		}
-	}
-
 	provider, ok := e.LLMProvider(parentMeta.Provider)
 	if !ok {
 		return uuid.Nil, harnessErr.ErrNoProvider
