@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/dipankardas011/infai/pkg/agent/comms"
@@ -90,7 +89,7 @@ func (e *InfaiAgentEngine) createLearningSession(parentID uuid.UUID, report cont
 		return uuid.Nil, err
 	}
 
-	name := learningSessionName(parentMeta.Name)
+	name := fmt.Sprintf("learning #%d", e.countLearningOffspring(parentID, parentMeta.Offsprings)+1)
 	loop, err := session.NewSession(
 		e.ctx,
 		id,
@@ -132,18 +131,26 @@ func (e *InfaiAgentEngine) createLearningSession(parentID uuid.UUID, report cont
 	return id, nil
 }
 
-// learningSessionName names the loop after its parent, within the name limit.
-func learningSessionName(parent string) string {
-	const prefix = "learning: "
-	name := strings.TrimSpace(parent)
-	if name == "" {
-		name = "job"
+func (e *InfaiAgentEngine) countLearningOffspring(parentID uuid.UUID, offsprings []uuid.UUID) int {
+	known := e.children[parentID]
+	count := 0
+
+	for _, id := range offsprings {
+		switch kind, ok := known[id]; ok {
+		case true:
+			if kind == comms.AgentCommKindLearnFromExperience {
+				count++
+			}
+
+		case false:
+			if meta, err := e.sessionStore.LoadMeta(id); err != nil {
+				e.bgLogger.Warn("load offspring meta", "session_id", id, "error", err)
+			} else if meta.AgentKind == contracts.ExperienceLoopAgent {
+				count++
+			}
+		}
 	}
-	limit := contracts.MaxNameLength - len(prefix)
-	if runes := []rune(name); len(runes) > limit {
-		name = string(runes[:limit])
-	}
-	return prefix + name
+	return count
 }
 
 func (e *InfaiAgentEngine) AEHandleServeLearningRequest(msg *comms.AgentComm) {
