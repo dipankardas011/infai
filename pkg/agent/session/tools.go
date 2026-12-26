@@ -998,6 +998,15 @@ func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, 
 		if decision.Decision == contracts.ApprovalDeny && decision.Reason == userCanceledApprovalReason {
 			return harnessErr.ErrTurnCanceled
 		}
+
+		if s.meta.AgentKind == contracts.ExperienceLoopAgent && s.stager != nil {
+			s.stager.AddCorrection()
+		}
+
+		if call.Function.Name == contracts.LearnFromExperienceTool {
+			s.recordLearningDenial(ctx, call, decision.Reason)
+		}
+
 		if decision.Reason != "" {
 			return fmt.Errorf("%w: %s", harnessErr.ErrApprovalDenied, decision.Reason)
 		}

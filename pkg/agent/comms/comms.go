@@ -20,6 +20,8 @@ const (
 	AgentCommKindLearnFromExperience       AgentCommKind = "learn_from_experience"
 	AgentCommKindResultSidecarBackground   AgentCommKind = "result_sidecar_loop_background"
 
+	AgentCommKindLearnFromExperienceDeclined AgentCommKind = "learn_from_experience_declined"
+
 	// AgentCommKindChildStatus is a delegated session reporting what it is
 	// doing. It is fire-and-forget: the caller fans it out to its own clients.
 	AgentCommKindChildStatus AgentCommKind = "child_status"
@@ -41,6 +43,7 @@ var allKinds = []AgentCommKind{
 	AgentCommKindDelegateSidecarBackground,
 	AgentCommKindChildResult,
 	AgentCommKindLearnFromExperience,
+	AgentCommKindLearnFromExperienceDeclined,
 	AgentCommKindResultSidecarBackground,
 
 	AgentCommKindChildStatus,

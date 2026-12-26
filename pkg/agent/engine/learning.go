@@ -12,6 +12,7 @@ import (
 	harnessErr "github.com/dipankardas011/infai/pkg/agent/errors"
 	"github.com/dipankardas011/infai/pkg/agent/memory"
 	"github.com/dipankardas011/infai/pkg/agent/session"
+	"github.com/dipankardas011/infai/pkg/agent/store"
 	"github.com/google/uuid"
 )
 
@@ -201,7 +202,7 @@ func (e *InfaiAgentEngine) handleLearningRequest(sessionID uuid.UUID, request me
 	}
 
 	editor := memory.NewDraftEditor(e.memoryStore, e.memoryIndex.Load(), meta.ProjectID, request.Draft)
-	output, err := e.runLearningTool(editor, request.ToolCall)
+	output, err := e.runLearningTool(editor, meta, request)
 	if err != nil {
 		return memory.LearningResult{}, err
 	}
@@ -211,7 +212,31 @@ func (e *InfaiAgentEngine) handleLearningRequest(sessionID uuid.UUID, request me
 	}, nil
 }
 
-func (e *InfaiAgentEngine) runLearningTool(editor *memory.DraftEditor, tc contracts.ToolCall) (string, error) {
+func (e *InfaiAgentEngine) AEHandleLearnFromExperienceDeclined(msg *comms.AgentComm) {
+	var declined comms.LearnFromExperienceDeclined
+	if err := json.Unmarshal(msg.Payload, &declined); err != nil {
+		e.bgLogger.Error("decode declined learning", "session_id", msg.From, "error", err)
+		return
+	}
+	meta, err := e.sessionStore.LoadMeta(msg.From)
+	if err != nil {
+		e.bgLogger.Error("load session of declined learning", "session_id", msg.From, "error", err)
+		return
+	}
+	e.recordLearning(meta.ProjectID, store.LearningEntry{
+		Outcome: store.LearningDeclined, SessionID: meta.ID, Observed: declined.Observed, Reason: declined.Reason,
+	})
+}
+
+func (e *InfaiAgentEngine) recordLearning(projectID uuid.UUID, entry store.LearningEntry) {
+	entry.Timestamp = time.Now().UTC()
+	if err := e.memoryStore.AppendLearning(projectID, entry); err != nil {
+		e.bgLogger.Error("record learning", "session_id", entry.SessionID, "outcome", entry.Outcome, "error", err)
+	}
+}
+
+func (e *InfaiAgentEngine) runLearningTool(editor *memory.DraftEditor, meta store.SessionMeta, request memory.LearningRequest) (string, error) {
+	tc := request.ToolCall
 	switch tc.Function.Name {
 	case contracts.SearchSimilarMemoriesTool:
 		args, err := memory.ParseSearchMemories(tc)
@@ -305,15 +330,21 @@ func (e *InfaiAgentEngine) runLearningTool(editor *memory.DraftEditor, tc contra
 		if err := memory.ParseConclude(tc); err != nil {
 			return "", err
 		}
-		briefs := editor.Draft().UpdatedProjectBriefs
+		draft := editor.Draft()
 		return runLearningCall(e.ctx, tc.Function.Name, time.Minute, func() (contracts.ConclusionResponse, error) {
 			response, err := editor.Conclude()
 			if err != nil {
 				return response, err
 			}
 
+			if !draft.Empty() {
+				e.recordLearning(meta.ProjectID, store.LearningEntry{
+					Outcome: store.LearningSaved, SessionID: meta.ID, Corrections: request.Corrections,
+				})
+			}
+
 			e.rebuildMemoryIndex()
-			for _, brief := range briefs {
+			for _, brief := range draft.UpdatedProjectBriefs {
 				e.sendProjectBriefUpdate(brief.ProjectID)
 			}
 			return response, nil

@@ -195,6 +195,9 @@ func (e *InfaiAgentEngine) listenForAgentComms() {
 		case comms.AgentCommKindLearnFromExperience:
 			go e.AEHandleSpawnLearning(msg)
 
+		case comms.AgentCommKindLearnFromExperienceDeclined:
+			go e.AEHandleLearnFromExperienceDeclined(msg)
+
 		case comms.AgentCommKindMemoryRequest:
 			go e.AEHandleServeMemoryRequest(msg)
 

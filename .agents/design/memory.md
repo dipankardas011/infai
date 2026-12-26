@@ -117,6 +117,7 @@ memory/
     memories/<uuid>.json
     experiences/<uuid>.json
     project_brief/<project-uuid>.json
+    learning_journal/<project-uuid>.jsonl
   edges.jsonl                 every link
   commit.json                 the journal; exists only while a commit runs
 ```
@@ -343,7 +344,7 @@ Every write and conclude asks the user (`auditor.ExperienceLoopPolicy`); reads a
 
 Goal: like a person gaining experience — start supervised, earn independence subject by subject from the track record (not the model's confidence), lose it quickly when corrected. Today every staged write and every conclude asks the user (8.7), which is the right start but too many approvals per job to last.
 
-Neither the guardian approval (9.7) nor `learning.jsonl` exists yet: approval is per tool call, and nothing records decisions. So the track record (N1) and the guardian approval (N3) come before any autonomy.
+The learning journal (9.2) records decisions. The guardian approval (9.7) does not exist yet: approval is per tool call. It comes before any autonomy (N3).
 
 ### 9.1 Subjects
 
@@ -357,24 +358,24 @@ Neither the guardian approval (9.7) nor `learning.jsonl` exists yet: approval is
 
 | Signal | Source today | Needed for |
 |---|---|---|
-| Job outcome and the ids it wrote, deleted and touched | `Conclude`, session end | track record, past guidance |
+| Job outcome and corrections | learning journal | track record |
 | Guardian decision: Learn, Guidance (the form, 9.7) or Discard | guardian approval (not built) | track record, past guidance |
 | Memory injected / inspected | recall, `inspect_memory` (not logged) | usefulness, lifecycle |
 | Later correction: a memory updated or deleted after it was injected | commit + usage log | demotion |
 
-Proposed logs (append-only, harness-read only, never replayed; deleting one loses history, not memory):
+**Learning journal (built).** `objects/learning_journal/<project-uuid>.jsonl`, one file per project, newest line last, at most 100 lines: a write past the limit drops the oldest. Harness-read only; deleting it loses history, not memory. It is outside the memory commit: a failed journal write is logged and the memory stays saved.
 
-- `learning.jsonl`, one line per job, appended by the engine when the job ends:
-  `{ts, job_id, parent_session_id, project_id, report_kind, outcome, decided_by, written_ids, deleted_ids, touched_ids, guidances, gate}`
-  - `outcome`: `saved | nothing_staged | discarded | no_conclusion | canceled | declined`. `declined`: the user denied `learn_from_experience`, so no loop ran and `job_id` is empty; the reason and the closest memories are kept.
-  - `mode`: `guided_learning | self_learning`, as decided at `learn_from_experience` (9.4).
-  - `decided_by`: `guardian` (the human) or `engine` (phase ≥ 2).
-  - `touched_ids`: memories the job opened or wrote, so guidance on a job that saved nothing is still found later by the memories it was about.
-  - `guidances`: the markdown text of each Guidance the guardian sent, in order (9.7).
-  - `gate`: `{would_auto, closest_id, similarity, why}` from phase 1; absent before.
-- `usage.jsonl`: `{ts, memory_id, session_id, event: injected|inspected}`.
+```json
+{"ts":"…","outcome":"saved","session_id":"<loop>","corrections":2}
+{"ts":"…","outcome":"declined","session_id":"<parent>","corrections":0,"observed":"…","reason":"…"}
+```
 
-Guardian decisions happen in the session's HITL, so the session reports each one to the engine over `aeComms`; the engine owns the file.
+- `saved`: written by the engine right after `conclude_learnings` saves. `corrections` counts the user's Deny and Deny With Reason inside the loop; their reasons are not stored.
+- `declined`: the user denied `learn_from_experience`, so no loop ran. The parent session tells the engine with `learn_from_experience_declined`; `observed` comes from the report and `reason` from the user.
+- Nothing is written when a job stages nothing, runs out of turns, fails or is canceled before saving. The session records how it ended.
+- **Clean** = `saved` with 0 corrections; derived, not stored. It measures trust, not the quality of a memory: never rank memories by it. When `self_learning` exists, a `mode` field keeps unreviewed jobs from counting as clean.
+
+**Usage log (not built).** `usage.jsonl`: `{ts, memory_id, session_id, event: injected|inspected}`.
 
 ### 9.3 The cycle
 
@@ -395,7 +396,7 @@ conclude_learnings
 guardian: Learn ──► save    Guidance form ──► loop revises    Discard ──► end, nothing saved
    │
    ▼
-learning.jsonl ──► next gate answer and next LearningJob (past guidance)
+learning journal ──► next gate answer and next LearningJob (past guidance)
 ```
 
 Every human decision improves the next job twice: the subject's record (autonomy) and past guidance (quality).
@@ -405,10 +406,10 @@ Every human decision improves the next job twice: the subject's record (autonomy
 The engine decides the mode once, when `learn_from_experience` is called, before the approval is shown. Inputs are only the guardian's past decisions and similarity to stored memories, never the model's confidence.
 
 1. **Familiar**: the similarity of the report to the closest memory of the session's project is above a cutoff; otherwise the report belongs to no group → guided. One best score, not a sum: a sum grows with the store, and unrelated reports passed it in the test.
-2. **Record**: Wilson lower bound (z = 1.645) of the project's Learn / (Learn + Guidance + Discard + Declined + Undo) ≥ 0.80. Computed: 5/5 → 0.65, 10/10 → 0.79, 15/15 → 0.85, 19/20 → 0.80, 20/20 → 0.88, 29/30 → 0.86. So ≈ 11 clean Learns, or 20 with one correction.
-3. **Not demoted**: the project's latest decision is not Guidance, Discard, Declined or Undo.
+2. **Record**: Wilson lower bound (z = 1.645) of the project's clean jobs / (saved + declined + undone) in its learning journal ≥ 0.80. Computed: 5/5 → 0.65, 10/10 → 0.79, 15/15 → 0.85, 19/20 → 0.80, 20/20 → 0.88, 29/30 → 0.86. So ≈ 11 clean jobs in a row, or 19 clean out of 20.
+3. **Not demoted**: the project's latest journal line is a clean job.
 
-All three → `self_learning`; anything else → `guided_learning`. Only a Learn at conclude earns trust: an approval by countdown never counts.
+All three → `self_learning`; anything else → `guided_learning`. Only a clean job the user reviewed earns trust: an approval by countdown never counts.
 
 **The cutoff is open.** With `blink-8M`, related reports scored 0.20–0.37 and unrelated ones up to 0.25 (10 hand-written reports), so no value separates them yet. Phase 1 logs the similarity beside the guardian's decision and sets it from that.
 
@@ -423,7 +424,7 @@ All three → `self_learning`; anything else → `guided_learning`. Only a Learn
 - changing a brief;
 - deleting a memory or an experience: always an explicit human decision, until it has proven itself.
 
-A new memory can still contradict an old one, so undo stays necessary. After the job, `learning.jsonl` records what it did.
+A new memory can still contradict an old one, so undo stays necessary. After the job, the learning journal records what it did.
 
 ### 9.5 Phases
 
@@ -530,7 +531,7 @@ Decide once real usage data exists (N1):
 | # | Work | Why |
 |---|---|---|
 | N0 | Trial on real sessions (claude-cli and one API provider): a correction, recall in a new session, a brief change reaching an idle parent, an empty job, cancel mid-job, resume. Run `go test -race ./pkg/agent/...`. | everything below builds on how the model actually behaves |
-| N1 | `learning.jsonl` (9.2) with outcome, `decided_by` and guidance fields from the start; `usage.jsonl` | track record, guidance, lifecycle all need it |
+| N1 | Learning journal (9.2): built. Left: `usage.jsonl` | track record, guidance, lifecycle all need it |
 | N2 | Permanent store tests: rollback on a failed apply, recovery from a leftover `commit.json`, broken-store refusal | the commit path has only been checked by throwaway tests |
 | N3 | Phase 0.5, guardian approval (9.7): policy `guardian`, engine `learning_guardian` (builds the view), full guardian view, Learn / Guidance form / Discard in the TUI | per-write approvals are too many to use daily; the gate judges whole jobs, so the human must too |
 | N4 | Past guidance: declines on the similar memories added to the `LearningJob` | each correction improves the next job |
@@ -553,6 +554,7 @@ Known quirks to fix along the way: foreground tool messages are appended after t
 
 ## Changes
 
+- 2026-12-26 (learning journal): `learning.jsonl` is now one file per project under `objects/learning_journal/`, at most 100 lines, with two outcomes, `saved` (with `corrections`) and `declined` (9.2). Trust comes from clean jobs (9.4). Dropped: the memory ids, `decided_by`, `touched_ids`, `guidances`, `gate`, the other outcomes and the in-memory indexes. The approval buttons in 9.7 are still to be moved to `learn_from_experience`.
 - 2026-12-26 (semantic search, two learning modes): `blink-8M` replaces BM25 in `NewLearningJob`, both loop searches and `recall_memories`; BM25 stays for auto-injection and as the fallback (5.2). Self-learning is redesigned (9.1–9.5, 9.7): the engine picks `guided_learning` or `self_learning` once, at `learn_from_experience`, with a 30 s countdown there and none at conclude; group = project to start; a self-learning job only adds project memories alone. The TF-IDF support mass is gone; the similarity cutoff is left to shadow data.
 - 2026-12-24 (guardian approval): the old Learn/Guidance form, dropped in the 2026-12-19 rewrite, comes back as the guardian approval (9.7): a code-only `guardian` policy decision on `conclude_learnings`; the engine answers `ask | allow` and never denies; buttons Learn (= approve), Guidance (= deny with reason; the form only structures the reason text as markdown headings), Discard (new); no plain Deny; no cap on Guidances; the view shows every field of every item; TUI only. `learning.jsonl` gains outcome, `decided_by`, `touched_ids`, `guidances`, `gate` (9.2). The gate's cosine is TF-IDF over the recall tokenizer; Wilson numbers computed at z = 1.645 (9.4). N1, N3 updated.
 - 2026-12-19 (rebuild, as built in PR #81): sections 2–8 rewritten to match the code; 9–12 turned into the next plan.

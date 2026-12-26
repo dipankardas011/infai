@@ -16,10 +16,11 @@ import (
 )
 
 type Stager struct {
-	draft     Draft
-	impacts   []contracts.Impact
-	concluded bool
-	outcome   string
+	draft       Draft
+	impacts     []contracts.Impact
+	corrections int // By human
+	concluded   bool
+	outcome     string
 }
 
 type Draft struct {
@@ -33,8 +34,9 @@ type Draft struct {
 }
 
 type LearningRequest struct {
-	ToolCall contracts.ToolCall `json:"tool_call"`
-	Draft    Draft              `json:"draft"`
+	ToolCall    contracts.ToolCall `json:"tool_call"`
+	Draft       Draft              `json:"draft"`
+	Corrections int                `json:"corrections"`
 }
 
 type LearningResult struct {
@@ -67,6 +69,10 @@ func (s *Stager) Outcome() string {
 	return s.outcome
 }
 
+func (s *Stager) AddCorrection() {
+	s.corrections++
+}
+
 func (s *Stager) Staged() contracts.StagedResponse {
 	response := contracts.StagedResponse{
 		Experience:           experienceView(s.draft.Experience),
@@ -91,7 +97,7 @@ func (s *Stager) Request(tc contracts.ToolCall) (LearningRequest, error) {
 	if tc.Function.Name == contracts.ConcludeLearningsTool && !experienceCited(s.draft) {
 		return LearningRequest{}, fmt.Errorf("the staged experience %s is cited by no memory: pass its id as experience_id to add_memory or update_memory, or delete the experience", s.draft.Experience.ID)
 	}
-	return LearningRequest{ToolCall: tc, Draft: s.draft}, nil
+	return LearningRequest{ToolCall: tc, Draft: s.draft, Corrections: s.corrections}, nil
 }
 
 func (s *Stager) Record(result LearningResult) {
@@ -481,7 +487,7 @@ func (d *DraftEditor) DeleteExperience(args contracts.DeleteExperienceArgs) (con
 }
 
 func (d *DraftEditor) Conclude() (contracts.ConclusionResponse, error) {
-	if draftEmpty(d.draft) {
+	if d.draft.Empty() {
 		d.outcome = "Nothing was staged, so nothing was saved."
 		return contracts.ConclusionResponse{Outcome: d.outcome}, nil
 	}
@@ -662,9 +668,9 @@ func (d *DraftEditor) projectFor(scope contracts.Scope) (uuid.UUID, error) {
 	return uuid.Nil, fmt.Errorf("add_memory: scope %q is not project or shared", scope)
 }
 
-func draftEmpty(draft Draft) bool {
-	return draft.Experience == nil && len(draft.AddedMemories) == 0 && len(draft.UpdatedMemories) == 0 &&
-		len(draft.DeletedMemories) == 0 && len(draft.DeletedExperiences) == 0 && len(draft.UpdatedProjectBriefs) == 0
+func (d Draft) Empty() bool {
+	return d.Experience == nil && len(d.AddedMemories) == 0 && len(d.UpdatedMemories) == 0 &&
+		len(d.DeletedMemories) == 0 && len(d.DeletedExperiences) == 0 && len(d.UpdatedProjectBriefs) == 0
 }
 
 func change(draft Draft) store.Change {

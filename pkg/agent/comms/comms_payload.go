@@ -60,3 +60,8 @@ type LearnFromExperience struct {
 	ParentID uuid.UUID `json:"parent_id"`
 	contracts.LearnFromExperienceArgs
 }
+
+type LearnFromExperienceDeclined struct {
+	Observed string `json:"observed"`
+	Reason   string `json:"reason,omitempty"`
+}

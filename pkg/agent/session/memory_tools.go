@@ -60,6 +60,28 @@ func (s *InfaiAgentSession) memoryToolExecution(ctx context.Context, tc contract
 	}
 }
 
+func (s *InfaiAgentSession) recordLearningDenial(ctx context.Context, tc contracts.ToolCall, reason string) {
+	report, err := memory.ParseLearnFromExperience(tc)
+	if err != nil {
+		s.l.WarnContext(ctx, "declined learning report is invalid", "session_id", s.meta.ID, "error", err)
+		return
+	}
+
+	payload, err := json.Marshal(comms.LearnFromExperienceDeclined{Observed: report.Observed, Reason: reason})
+	if err != nil {
+		s.l.ErrorContext(ctx, "encode declined learning", "session_id", s.meta.ID, "error", err)
+		return
+	}
+
+	if err := s.aeComms.Send(ctx, &comms.AgentComm{
+		From:    s.meta.ID,
+		Kind:    comms.AgentCommKindLearnFromExperienceDeclined,
+		Payload: payload,
+	}); err != nil {
+		s.l.WarnContext(ctx, "report declined learning", "session_id", s.meta.ID, "error", err)
+	}
+}
+
 func (s *InfaiAgentSession) learningToolExecution(ctx context.Context, tc contracts.ToolCall) (string, error) {
 	if s.stager == nil {
 		return "", errors.New("this session has no learning job somehow the experience_loop initialization has not got the stager state from engine")

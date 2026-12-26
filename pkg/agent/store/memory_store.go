@@ -178,6 +178,7 @@ func OpenMemoryStore(root string) (*MemoryStore, error) {
 		memoriesDir,
 		experiencesDir,
 		projectBriefDir,
+		learningJournalDir,
 	} {
 		if err := EnsureDir(filepath.Join(root, rel)); err != nil {
 			return nil, err
