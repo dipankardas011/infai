@@ -61,6 +61,44 @@ func TestDeepSeekWireMessageImageJSON(t *testing.T) {
 	}
 }
 
+func TestDeepSeekWireToolImageJSON(t *testing.T) {
+	assistant := contracts.ChatMessage{Role: "assistant", ToolCalls: []contracts.ToolCall{{ID: "call-screenshot"}, {ID: "call-text"}}}
+	screenshot := contracts.NewToolMessageWithImages("call-screenshot", "Visible viewport", contracts.ToolExecutionSuccess, []contracts.ImageInput{testImage})
+	text := contracts.NewToolMessage("call-text", "Page title", contracts.ToolExecutionSuccess)
+	for _, tc := range []struct {
+		name  string
+		model contracts.LLMModelConfiguration
+		want  string
+	}{
+		{
+			name:  "vision",
+			model: testImageModel,
+			want:  `{"role":"tool","content":[{"type":"text","text":"Visible viewport"},{"type":"image_url","image_url":{"url":"` + testImageDataURL + `"}}],"tool_call_id":"call-screenshot"}`,
+		},
+		{
+			name:  "text only",
+			model: textOnlyModel("test-model"),
+			want:  `{"role":"tool","content":"Visible viewport","tool_call_id":"call-screenshot"}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			messages := deepSeekWireMessages(tc.model, []contracts.ChatMessage{assistant, screenshot, text})
+			if len(messages) != 3 {
+				t.Fatalf("got %d wire messages, want assistant call followed by exactly two tool replies", len(messages))
+			}
+			for i, want := range []string{tc.want, `{"role":"tool","content":"Page title","tool_call_id":"call-text"}`} {
+				raw, err := json.Marshal(messages[i+1])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(raw) != want {
+					t.Fatalf("tool reply %d:\n got: %s\nwant: %s", i+1, raw, want)
+				}
+			}
+		})
+	}
+}
+
 func TestCodexInputImageJSON(t *testing.T) {
 	instructions, input, err := codexInput(testImageModel, []contracts.ChatMessage{
 		contracts.NewUserMessageWithInput(contracts.UserInput{Text: "Describe this", Images: []contracts.ImageInput{testImage}}),

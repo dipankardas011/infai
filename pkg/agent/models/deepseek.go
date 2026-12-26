@@ -102,17 +102,10 @@ func deepSeekWireMessages(model contracts.LLMModelConfiguration, messages []cont
 		}
 		switch {
 		case message.Role == "tool":
-			if message.Content != nil {
-				wm.Content = *message.Content
-			} else {
-				wm.Content = ""
-			}
 			if len(message.Images) > 0 && model.SupportsInputModality(contracts.ModalityImage) {
-				caption := "Image returned by the previous tool result."
-				wire = append(wire, deepSeekWireMessage{
-					Role:    "user",
-					Content: chatCompletionsContent(contracts.ChatMessage{Content: &caption, Images: message.Images}),
-				})
+				wm.Content = chatCompletionsContent(message)
+			} else {
+				wm.Content = message.Text()
 			}
 		case len(message.Images) > 0:
 			wm.Content = chatCompletionsContent(message)
