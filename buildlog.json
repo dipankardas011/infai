@@ -390,6 +390,12 @@
       "date": "2026-12-19",
       "text": "Got Infaiw memory working, WIP for self learning",
       "url": "https://x.com/DipankarDas011/status/2134339713863700592"
+    },
+    {
+      "day": "71",
+      "date": "2026-12-25",
+      "text": "infaiw Memory Perfect full flow of the memory with recall and experience loop is working. NO more miss of experience and learning for my agent happy and so much Mathematics and crazy good old statistics",
+      "url": "https://x.com/DipankarDas011/status/2136192009165824504"
     }
   ],
   "releases": [
@@ -624,6 +630,22 @@
     {
       "tag": "v0.37.3",
       "date": "2026-12-25"
+    },
+    {
+      "tag": "v0.37.4",
+      "date": "2026-12-25"
+    },
+    {
+      "tag": "v0.37.5",
+      "date": "2026-12-26"
+    },
+    {
+      "tag": "v0.38.0",
+      "date": "2026-12-26"
+    },
+    {
+      "tag": "v0.38.1",
+      "date": "2026-12-26"
     }
   ]
 }
