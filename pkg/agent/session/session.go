@@ -1093,7 +1093,17 @@ func (s *InfaiAgentSession) handlerForSessionEvents(ctx context.Context) {
 					Eval:          s.lastEvalResult(),
 					TaskChecklist: s.taskChecklistSnapshot(),
 				})
-				// TODO: we do need experience_loop na?
+
+			case contracts.ExperienceLoopAgent:
+				response := comms.DelegatedTaskResponse{
+					From:   s.meta.ID,
+					Status: contracts.SessionTombstone,
+					Error:  reason,
+				}
+				if s.stager != nil {
+					response.Summary = s.stager.Outcome()
+				}
+				s.sendResultToParent(ctx, response)
 			}
 
 			// Before the cancel: a report sent after it has no live session to

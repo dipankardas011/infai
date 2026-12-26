@@ -12,6 +12,9 @@ func (s *InfaiAgentSession) SetHITLPolicy(policy *auditor.HITLPolicy) error {
 	if policy == nil {
 		return errors.New("session: a HITL policy is required")
 	}
+	if s.meta.AgentKind == contracts.ExperienceLoopAgent {
+		return errors.New("experience_loop sessions keep their built-in policy")
+	}
 
 	s.mu.Lock()
 	s.hitlPolicy = policy

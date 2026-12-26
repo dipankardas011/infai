@@ -729,14 +729,14 @@ func (e *InfaiAgentEngine) CancelTurn(id uuid.UUID) error {
 	if !ok {
 		return harnessErr.ErrSessionNotFound
 	}
-	if meta := sess.Meta(); meta.AgentKind == contracts.SidecarLoopAgent {
+	if meta := sess.Meta(); meta.AgentKind == contracts.SidecarLoopAgent || meta.AgentKind == contracts.ExperienceLoopAgent {
 		return fmt.Errorf("%w: %s session cannot be canceled directly; cancel its caller session %s", harnessErr.ErrInvalidInput, meta.AgentKind, meta.ParentID)
 	}
 	if sess.Status() != contracts.SessionBusy && sess.Status() != contracts.SessionWaitingApproval {
 		return harnessErr.ErrNoTurnToCancel
 	}
 	for childID, kind := range e.children[id] {
-		if kind == comms.AgentCommKindDelegateSidecar {
+		if kind == comms.AgentCommKindDelegateSidecar || kind == comms.AgentCommKindLearnFromExperience {
 			e.cancelChildTree(childID)
 		}
 	}
@@ -752,11 +752,7 @@ func (e *InfaiAgentEngine) cancelChildTree(id uuid.UUID) {
 		e.cancelChildTree(childID)
 	}
 	if sess.Status() != contracts.SessionCompleted && sess.Status() != contracts.SessionMaxIterationExhausted && sess.Status() != contracts.SessionTombstone {
-		if kind := sess.Meta().AgentKind; kind == contracts.SidecarLoopAgent {
-			sess.CloseWithReason("parent turn canceled")
-		} else {
-			sess.Close()
-		}
+		sess.CloseWithReason("parent turn canceled")
 		e.aseComms.UnregisterSessionAgent(id)
 		delete(e.activeSessionAgents, id)
 	}
@@ -780,7 +776,7 @@ func (e *InfaiAgentEngine) CloseSession(id uuid.UUID) error {
 		e.mu.Unlock()
 		return harnessErr.ErrSessionNotFound
 	}
-	if meta := sess.Meta(); meta.AgentKind == contracts.SidecarLoopAgent {
+	if meta := sess.Meta(); meta.AgentKind == contracts.SidecarLoopAgent || meta.AgentKind == contracts.ExperienceLoopAgent {
 		e.mu.Unlock()
 		return fmt.Errorf("%w: %s session cannot be closed directly; close its caller session %s", harnessErr.ErrInvalidInput, meta.AgentKind, meta.ParentID)
 	}

@@ -1328,7 +1328,7 @@ func TestMouseWheelScrollsTranscript(t *testing.T) {
 }
 
 func TestChildAgentChatIsReadOnly(t *testing.T) {
-	for _, kind := range []contracts.AgentKind{contracts.SidecarLoopAgent} {
+	for _, kind := range []contracts.AgentKind{contracts.SidecarLoopAgent, contracts.ExperienceLoopAgent} {
 		t.Run(string(kind), func(t *testing.T) {
 			m := newChatModel(context.Background(), nil, nil, RunOptions{})
 			m.modal = nil

@@ -390,7 +390,7 @@ const transcriptScrollStep = 3
 // input at all, and the placeholder that says so. A composer that cannot take
 // input keeps its draft, but its frame is grey instead of green.
 func (m *chatModel) refreshComposerState() {
-	waiting := (m.approval != nil && !m.approvalReason) || isReadOnlyAgent(m.session.AgentKind)
+	waiting := !m.approvalReason && (m.approval != nil || isReadOnlyAgent(m.session.AgentKind))
 	placeholder := "Ask, plan, build... (external editor ctrl+x)"
 	if isReadOnlyAgent(m.session.AgentKind) {
 		placeholder = "Read-only agent · Ctrl+O to open sessions"
@@ -398,7 +398,7 @@ func (m *chatModel) refreshComposerState() {
 	switch {
 	case m.approvalReason:
 		placeholder = "(reason to deny · ⏎ send · esc cancel)"
-	case waiting:
+	case m.approval != nil:
 		placeholder = "answer the decision above to continue"
 	}
 	if waiting != m.composerWaiting {
@@ -1020,7 +1020,7 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	case tea.PasteMsg:
-		if m.modal == nil && !isReadOnlyAgent(m.session.AgentKind) {
+		if m.modal == nil && (m.approvalReason || !isReadOnlyAgent(m.session.AgentKind)) {
 			var cmd tea.Cmd
 			m.composer, cmd = m.composer.Update(msg)
 			m.updateCommandMenu()
@@ -1230,7 +1230,7 @@ func (m *chatModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.scrollTranscript(transcriptScrollStep)
 		return m, nil
 	}
-	if isReadOnlyAgent(m.session.AgentKind) {
+	if isReadOnlyAgent(m.session.AgentKind) && !m.approvalReason {
 		return m, nil
 	}
 	if key == "enter" {
@@ -1347,6 +1347,10 @@ func (m *chatModel) cycleThinking() {
 // the engine's decision to make, so the view updates from its answer rather
 // than optimistically.
 func (m *chatModel) cyclePolicy() tea.Cmd {
+	if m.session.AgentKind == contracts.ExperienceLoopAgent {
+		m.showNotice("Tool policy is fixed", "A learning loop always runs under its built-in policy.", false)
+		return nil
+	}
 	if len(m.availablePolicies) == 0 {
 		m.showNotice("Tool policy unavailable", "This session reports no tool policies.", false)
 		return nil
@@ -3807,7 +3811,7 @@ func (m *chatModel) toolMarker(entry *block) (string, lipgloss.Style) {
 }
 
 func isReadOnlyAgent(kind contracts.AgentKind) bool {
-	return kind == contracts.SidecarLoopAgent
+	return kind == contracts.SidecarLoopAgent || kind == contracts.ExperienceLoopAgent
 }
 
 func isChildAgentTool(name string) bool {
