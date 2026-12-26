@@ -518,7 +518,7 @@ func (s *InfaiAgentSession) GetReport() (report.SessionTimeline, error) {
 
 func (s *InfaiAgentSession) SelectBranch(eventID uuid.UUID) (contracts.TaskChecklistState, error) {
 	s.mu.Lock()
-	if s.meta.AgentKind == contracts.SidecarLoopAgent {
+	if s.meta.AgentKind == contracts.SidecarLoopAgent || s.meta.AgentKind == contracts.ExperienceLoopAgent {
 		s.mu.Unlock()
 		return contracts.TaskChecklistState{}, errors.New(string(s.meta.AgentKind) + " sessions cannot select a branch")
 	}
