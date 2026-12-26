@@ -120,6 +120,8 @@ type Hit struct {
 	NearDuplicate bool
 }
 
+func (h Hit) rank() (float64, uuid.UUID) { return h.Score, h.Memory.ID }
+
 type Result struct {
 	Hits []Hit
 	// More passed the gate beyond Limit.
@@ -163,7 +165,7 @@ func (ix *MemoryIndex) Recall(q Query) Result {
 	if len(hits) == 0 {
 		return Result{}
 	}
-	sortHits(hits)
+	sortHits(hits, Hit.rank)
 	floor := ratioToTop * hits[0].Score
 	if cut := slices.IndexFunc(hits, func(h Hit) bool { return h.Score < floor }); cut >= 0 {
 		hits = hits[:cut]
@@ -193,7 +195,7 @@ func (ix *MemoryIndex) Recall(q Query) Result {
 			)
 		}
 	}
-	sortHits(hits)
+	sortHits(hits, Hit.rank)
 
 	result := Result{Hits: hits}
 	if q.Limit > 0 && len(hits) > q.Limit {
@@ -275,12 +277,11 @@ func nearDuplicate(d *doc, queryTerms *ds.Set[string]) bool {
 	return d.length > 0 && held/d.length >= nearDuplicateShare
 }
 
-func sortHits(hits []Hit) {
-	slices.SortStableFunc(hits, func(x, y Hit) int {
-		if c := cmp.Compare(y.Score, x.Score); c != 0 {
-			return c
-		}
-		return strings.Compare(x.Memory.ID.String(), y.Memory.ID.String())
+func sortHits[T any](hits []T, rank func(T) (float64, uuid.UUID)) {
+	slices.SortFunc(hits, func(a, b T) int {
+		scoreA, idA := rank(a)
+		scoreB, idB := rank(b)
+		return cmp.Or(cmp.Compare(scoreB, scoreA), compareUUID(idA, idB))
 	})
 }
 

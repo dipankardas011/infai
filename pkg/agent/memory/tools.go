@@ -13,7 +13,7 @@ import (
 func RecallMemoriesTool() contracts.Tool {
 	return contracts.Tool{
 		Name:        string(contracts.RecallMemoriesTool),
-		Description: "Search long-term memory beyond the memories recalled for this message. Returns each memory's id, scope, title, description and condition, and why it matched. Open one with inspect_memory.",
+		Description: "Search long-term memory beyond the memories recalled for this message. Returns each memory's id, scope, title, description and condition; some may be unrelated. Open one with inspect_memory.",
 		Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 			"query": map[string]any{
 				"type":        "string",

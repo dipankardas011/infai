@@ -16,7 +16,7 @@ func ExperienceLoopTools() []contracts.Tool {
 	return []contracts.Tool{
 		{
 			Name:        string(contracts.SearchSimilarMemoriesTool),
-			Description: "Search memories of every project.",
+			Description: "Search memories of every project; some may be unrelated.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"query": map[string]any{
 					"type":        "string",
@@ -30,7 +30,7 @@ func ExperienceLoopTools() []contracts.Tool {
 		},
 		{
 			Name:        string(contracts.SearchSimilarExperiencesTool),
-			Description: "Search every experience.",
+			Description: "Search every experience; some may be unrelated.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 				"query": map[string]any{
 					"type":        "string",

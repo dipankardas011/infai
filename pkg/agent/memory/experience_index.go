@@ -1,8 +1,6 @@
 package memory
 
 import (
-	"bytes"
-	"cmp"
 	"iter"
 	"slices"
 	"strings"
@@ -73,6 +71,8 @@ type ExperienceHit struct {
 	Score   float64
 	Matched []string
 }
+
+func (h ExperienceHit) rank() (float64, uuid.UUID) { return h.Score, h.ID }
 
 type ExperienceResult struct {
 	Hits []ExperienceHit
@@ -175,12 +175,7 @@ func bestHits(hits []ExperienceHit, limit int) ExperienceResult {
 	if len(hits) == 0 {
 		return ExperienceResult{}
 	}
-	slices.SortFunc(hits, func(a, b ExperienceHit) int {
-		if c := cmp.Compare(b.Score, a.Score); c != 0 {
-			return c
-		}
-		return bytes.Compare(a.ID[:], b.ID[:])
-	})
+	sortHits(hits, ExperienceHit.rank)
 	floor := ratioToTop * hits[0].Score
 	if cut := slices.IndexFunc(hits, func(h ExperienceHit) bool { return h.Score < floor }); cut >= 0 {
 		hits = hits[:cut]

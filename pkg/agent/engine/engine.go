@@ -47,6 +47,8 @@ type InfaiAgentEngine struct {
 	rebuildMu     sync.Mutex // one rebuildMemoryIndex at a time
 	projects      *store.ProjectRegistry
 
+	semanticSearch *memory.SemanticSearch
+
 	policyMu     sync.RWMutex
 	hitlPolicies map[string]*auditor.HITLPolicy
 
@@ -114,6 +116,7 @@ func NewInfaiAgentEngine(parent context.Context, bgLogger *slog.Logger, cfg *con
 		providers:           contracts.LLMProviders{Providers: make(map[string]contracts.LLMProviderConfiguration)},
 		sessionStore:        sessionStore,
 		memoryStore:         memoryStore,
+		semanticSearch:      memory.NewSemanticSearch(memoryStore, bgLogger),
 		projects:            projects,
 		activeSessionAgents: make(map[uuid.UUID]*session.InfaiAgentSession),
 		children:            make(map[uuid.UUID]map[uuid.UUID]comms.AgentCommKind),
@@ -163,6 +166,7 @@ func NewInfaiAgentEngine(parent context.Context, bgLogger *slog.Logger, cfg *con
 	engine.hitlPolicies = toolConfig.HITLPolicies
 
 	go engine.watchManagedProviderCatalogs()
+	go engine.prepareSemanticSearch()
 
 	return engine, nil
 }

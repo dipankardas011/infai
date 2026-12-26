@@ -25,7 +25,11 @@ func (e *InfaiAgentEngine) AEHandleSpawnLearning(msg *comms.AgentComm) {
 	}
 	var childID uuid.UUID
 	if err == nil {
-		childID, err = e.createLearningSession(msg.From, request.LearnFromExperienceArgs)
+		var job contracts.LearningJob
+		job, err = e.buildLearningJob(msg.From, request.LearnFromExperienceArgs)
+		if err == nil {
+			childID, err = e.createLearningSession(msg.From, job)
+		}
 	}
 
 	decision := comms.DelegationConformation{DelegatedTo: childID}
@@ -46,7 +50,15 @@ func (e *InfaiAgentEngine) AEHandleSpawnLearning(msg *comms.AgentComm) {
 	}
 }
 
-func (e *InfaiAgentEngine) createLearningSession(parentID uuid.UUID, report contracts.LearnFromExperienceArgs) (uuid.UUID, error) {
+func (e *InfaiAgentEngine) buildLearningJob(parentID uuid.UUID, report contracts.LearnFromExperienceArgs) (contracts.LearningJob, error) {
+	parent, ok := e.Session(parentID)
+	if !ok {
+		return contracts.LearningJob{}, errors.New("learning parent is not active")
+	}
+	return memory.NewLearningJob(e.memoryStore, e.memoryIndex.Load(), parent.Meta().ProjectID, report)
+}
+
+func (e *InfaiAgentEngine) createLearningSession(parentID uuid.UUID, job contracts.LearningJob) (uuid.UUID, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -80,12 +92,6 @@ func (e *InfaiAgentEngine) createLearningSession(parentID uuid.UUID, report cont
 		return uuid.Nil, err
 	}
 	if err := e.aseComms.RegisterSessionAgent(id); err != nil {
-		return uuid.Nil, err
-	}
-
-	job, err := memory.NewLearningJob(e.memoryStore, e.memoryIndex.Load(), parentMeta.ProjectID, report)
-	if err != nil {
-		e.aseComms.UnregisterSessionAgent(id)
 		return uuid.Nil, err
 	}
 

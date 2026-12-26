@@ -117,7 +117,7 @@ func (d *DraftEditor) Outcome() string {
 }
 
 func (d *DraftEditor) SearchMemories(args contracts.SearchMemoriesArgs) (contracts.SearchMemoriesResponse, error) {
-	recalled := d.indexes.Memories.Recall(Query{Text: args.Query, Reach: EveryProjectSame, Limit: searchLimit(args.Limit)})
+	recalled := d.indexes.SearchMemories(Query{Text: args.Query, Reach: EveryProjectSame, Limit: searchLimit(args.Limit)})
 	response := contracts.SearchMemoriesResponse{More: recalled.More}
 
 	for _, hit := range recalled.Hits {
@@ -130,7 +130,7 @@ func (d *DraftEditor) SearchMemories(args contracts.SearchMemoriesArgs) (contrac
 }
 
 func (d *DraftEditor) SearchExperiences(args contracts.SearchExperiencesArgs) (contracts.SearchExperiencesResponse, error) {
-	found := d.indexes.Experiences.Search(args.Query, searchLimit(args.Limit))
+	found := d.indexes.SearchExperiences(args.Query, searchLimit(args.Limit))
 	response := contracts.SearchExperiencesResponse{More: found.More}
 
 	for _, hit := range found.Hits {
@@ -981,7 +981,7 @@ func NewLearningJob(memoryStore *store.MemoryStore, indexes *Indexes, project uu
 	job := contracts.LearningJob{Report: report}
 	query := strings.Join([]string{report.Observed, report.Context, report.WhyItMatters, report.PrincipleHint}, " ")
 	if indexes != nil {
-		for _, hit := range indexes.Memories.Recall(Query{Text: query, Reach: EveryProjectSame, Limit: 5}).Hits {
+		for _, hit := range indexes.SearchMemories(Query{Text: query, Reach: EveryProjectSame, Limit: RecallLimit}).Hits {
 			job.Similar = append(job.Similar, contracts.MemoryHit{
 				ID: hit.Memory.ID, Title: hit.Memory.Title, Scope: store.ScopeName(hit.Memory.ProjectID),
 			})

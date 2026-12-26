@@ -7,4 +7,27 @@ package memory
 type Indexes struct {
 	Memories    *MemoryIndex
 	Experiences *ExperienceIndex
+	Semantic    *SemanticSearch
+}
+
+func (ix *Indexes) SearchMemories(q Query) Result {
+	if ix.Semantic.isReady() {
+		hits, err := ix.Semantic.memories(q)
+		if err == nil {
+			return Result{Hits: hits}
+		}
+		ix.Semantic.logger.Warn("semantic search of memories failed, using BM25", "error", err)
+	}
+	return ix.Memories.Recall(q)
+}
+
+func (ix *Indexes) SearchExperiences(text string, limit int) ExperienceResult {
+	if ix.Semantic.isReady() {
+		hits, err := ix.Semantic.experiences(text, limit)
+		if err == nil {
+			return ExperienceResult{Hits: hits}
+		}
+		ix.Semantic.logger.Warn("semantic search of experiences failed, using BM25", "error", err)
+	}
+	return ix.Experiences.Search(text, limit)
 }

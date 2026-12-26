@@ -17,8 +17,17 @@ func (e *InfaiAgentEngine) rebuildMemoryIndex() {
 
 	e.memoryIndex.Store(&memory.Indexes{
 		Memories:    memory.NewIndex(e.memoryStore),
-		Experiences: memory.NewExperienceIndex(e.memoryStore.Experiences())},
-	)
+		Experiences: memory.NewExperienceIndex(e.memoryStore.Experiences()),
+		Semantic:    e.semanticSearch,
+	})
+}
+
+func (e *InfaiAgentEngine) prepareSemanticSearch() {
+	if err := e.semanticSearch.Prepare(e.ctx); err != nil {
+		e.bgLogger.Warn("semantic search unavailable, using BM25", "error", err)
+		return
+	}
+	e.bgLogger.Info("semantic search is ready")
 }
 
 func (e *InfaiAgentEngine) recallFor(ctx context.Context, sessionID, project uuid.UUID, text string) *contracts.MemoryRecall {

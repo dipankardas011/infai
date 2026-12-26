@@ -68,7 +68,7 @@ func (e *InfaiAgentEngine) recallMemories(args comms.RecallMemories, project uui
 	if args.AllProjects {
 		reach = memory.OwnProjectFirst
 	}
-	recall := e.memoryIndex.Load().Memories.Recall(memory.Query{
+	recall := e.memoryIndex.Load().SearchMemories(memory.Query{
 		Text:    args.Query,
 		Project: project,
 		Reach:   reach,
