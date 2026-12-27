@@ -83,9 +83,12 @@ type InfaiAgentSession struct {
 	fileManager     *actuators.FileManager
 	mcpManager      *actuators.MCPManager
 	browser         *browser.Session
-	stager          *memory.Stager
 	skillRegistry   *memory.SkillRegistry
 	taskChecklist   *memory.TaskChecklist
+
+	// for experience_loop
+	stager              *memory.Stager
+	reportedObservation string
 
 	// Observation: the agent's live events and the clients joined to them.
 	eventBus    chan contracts.EventStream
@@ -116,14 +119,10 @@ func NewSession(
 	opts ...SessionOption,
 ) (*InfaiAgentSession, error) {
 	config := collectSessionOptions(opts)
-	hitlPolicy, err := hitlPolicyFor(kind, config)
-	if err != nil {
-		return nil, err
-	}
-
 	var firstMessage *contracts.ChatMessage
 	var acceptanceScript *string
 	var maxTurns *uint64
+	var learningMode contracts.LearningMode
 	var evalFunc func(context.Context) error
 
 	switch kind {
@@ -134,6 +133,7 @@ func NewSession(
 		}
 		firstMessage = &contracts.ChatMessage{Role: "user", LearningJob: &loop.job}
 		maxTurns = &loop.maxTurns
+		learningMode = loop.job.Report.Mode
 		stager := memory.NewExperienceLoopStager()
 		loop.stager = stager
 		evalFunc = func(context.Context) error {
@@ -167,6 +167,11 @@ func NewSession(
 		}
 	}
 
+	hitlPolicy, err := hitlPolicyFor(kind, learningMode, config)
+	if err != nil {
+		return nil, err
+	}
+
 	model, err := models.ProvisionModelClient(chosenModel, cwd, id)
 	if err != nil {
 		return nil, err
@@ -195,6 +200,7 @@ func NewSession(
 		CreatedAt:      now,
 		UpdatedAt:      now,
 		AgentKind:      kind,
+		LearningMode:   learningMode,
 		EvalBashScript: acceptanceScript,
 		MaxTurns:       maxTurns,
 	}
@@ -236,7 +242,7 @@ func NewResumedSession(
 	opts ...SessionOption,
 ) (*InfaiAgentSession, error) {
 	config := collectSessionOptions(opts)
-	hitlPolicy, err := hitlPolicyFor(meta.AgentKind, config)
+	hitlPolicy, err := hitlPolicyFor(meta.AgentKind, meta.LearningMode, config)
 	if err != nil {
 		return nil, err
 	}
@@ -329,6 +335,7 @@ func newRuntimeSession(engineCtx context.Context, l *slog.Logger, parts runtimeP
 	}
 	if loop := parts.sessionOptions.experienceLoop; loop != nil {
 		s.stager = loop.stager
+		s.reportedObservation = loop.job.Report.Observed
 	}
 
 	var err error

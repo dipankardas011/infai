@@ -58,12 +58,15 @@ func WithHITLPolicy(policy *auditor.HITLPolicy) SessionOption {
 	return func(options *sessionOptions) { options.hitlPolicy = policy }
 }
 
-func hitlPolicyFor(kind contracts.AgentKind, options sessionOptions) (*auditor.HITLPolicy, error) {
+func hitlPolicyFor(kind contracts.AgentKind, mode contracts.LearningMode, options sessionOptions) (*auditor.HITLPolicy, error) {
 	if kind == contracts.ExperienceLoopAgent {
 		if options.hitlPolicy != nil {
 			return nil, errors.New("experience_loop sessions keep their built-in policy")
 		}
-		return auditor.ExperienceLoopPolicy(), nil
+		if mode == contracts.SelfLearning {
+			return auditor.SelfLearningPolicy(), nil
+		}
+		return auditor.GuidedLearningPolicy(), nil
 	}
 	if options.hitlPolicy != nil {
 		return options.hitlPolicy, nil

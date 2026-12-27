@@ -25,6 +25,9 @@ func (p PolicyDecision) String() string { return string(p) }
 func TranslateToHITLPolicy(name string, config contracts.HITLPolicyConfig) (*HITLPolicy, error) {
 	mappings := make(map[contracts.ToolType]PolicyDecision)
 	for tool, decisionStr := range config {
+		if contracts.ToolType(tool) == contracts.LearnFromExperienceTool { // LOCKED as its a special tool call which is not customized
+			continue
+		}
 		switch PolicyDecision(decisionStr) {
 		case DenyPolicy, AllowPolicy, HumanPolicy:
 			mappings[contracts.ToolType(tool)] = PolicyDecision(decisionStr)
@@ -75,9 +78,9 @@ func NewDefaultHITLPolicy() *HITLPolicy {
 	}
 }
 
-func ExperienceLoopPolicy() *HITLPolicy {
+func GuidedLearningPolicy() *HITLPolicy {
 	return &HITLPolicy{
-		Name: "experience_loop",
+		Name: string(contracts.GuidedLearning),
 		ToolMappings: map[contracts.ToolType]PolicyDecision{
 			contracts.SearchSimilarMemoriesTool:    AllowPolicy,
 			contracts.SearchSimilarExperiencesTool: AllowPolicy,
@@ -85,6 +88,7 @@ func ExperienceLoopPolicy() *HITLPolicy {
 			contracts.InfoExperienceTool:           AllowPolicy,
 			contracts.GetProjectBriefTool:          AllowPolicy,
 			contracts.CurrentStagedLearningsTool:   AllowPolicy,
+			contracts.ClearStagedLearningsTool:     AllowPolicy,
 
 			contracts.UpdateProjectBriefTool: HumanPolicy,
 			contracts.AddMemoryTool:          HumanPolicy,
@@ -93,6 +97,30 @@ func ExperienceLoopPolicy() *HITLPolicy {
 			contracts.AddExperienceTool:      HumanPolicy,
 			contracts.DeleteExperienceTool:   HumanPolicy,
 			contracts.ConcludeLearningsTool:  HumanPolicy,
+		},
+	}
+}
+
+func SelfLearningPolicy() *HITLPolicy {
+	return &HITLPolicy{
+		Name: string(contracts.SelfLearning),
+		ToolMappings: map[contracts.ToolType]PolicyDecision{
+			contracts.SearchSimilarMemoriesTool:    AllowPolicy,
+			contracts.SearchSimilarExperiencesTool: AllowPolicy,
+			contracts.GetMemoryTool:                AllowPolicy,
+			contracts.InfoExperienceTool:           AllowPolicy,
+			contracts.GetProjectBriefTool:          AllowPolicy,
+			contracts.CurrentStagedLearningsTool:   AllowPolicy,
+			contracts.ClearStagedLearningsTool:     AllowPolicy,
+
+			// NOTE: as we gain confidence with how the self learning is moving we can give it more and more autonomous cap.
+			contracts.AddMemoryTool:          AllowPolicy,
+			contracts.UpdateMemoryTool:       AllowPolicy,
+			contracts.AddExperienceTool:      AllowPolicy,
+			contracts.ConcludeLearningsTool:  AllowPolicy,
+			contracts.UpdateProjectBriefTool: HumanPolicy,
+			contracts.DeleteMemoryTool:       HumanPolicy,
+			contracts.DeleteExperienceTool:   HumanPolicy,
 		},
 	}
 }

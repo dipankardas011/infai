@@ -202,7 +202,7 @@ func (e *InfaiAgentEngine) handleLearningRequest(sessionID uuid.UUID, request me
 	}
 
 	editor := memory.NewDraftEditor(e.memoryStore, e.memoryIndex.Load(), meta.ProjectID, request.Draft)
-	output, err := e.runLearningTool(editor, meta, request)
+	output, err := e.runLearningTool(editor, sess, request)
 	if err != nil {
 		return memory.LearningResult{}, err
 	}
@@ -210,6 +210,50 @@ func (e *InfaiAgentEngine) handleLearningRequest(sessionID uuid.UUID, request me
 	return memory.LearningResult{
 		Output: output, Draft: editor.Draft(), Impacts: editor.Impacts(), Outcome: editor.Outcome(),
 	}, nil
+}
+
+func (e *InfaiAgentEngine) AEHandleLearningModeQuery(msg *comms.AgentComm) {
+	var query comms.LearningModeQuery
+	var resp comms.LearningModeQueryResp
+
+	if err := json.Unmarshal(msg.Payload, &query); err != nil {
+		resp = comms.LearningModeQueryResp{Mode: contracts.GuidedLearning, Err: err.Error()}
+	} else {
+		resp.Mode, err = e.learningModeFor(msg.From, query.Observed)
+	}
+
+	payload, err := json.Marshal(resp)
+	if err != nil {
+		e.bgLogger.Error("encode learning mode", "session_id", msg.From, "error", err)
+		return
+	}
+
+	if sendErr := e.aseComms.SendToSessionAgent(e.ctx, msg.From, &comms.AgentComm{
+		Kind:     comms.AgentCommKindLearningModeQueryResp,
+		To:       msg.From,
+		ReplyFor: msg.ReplyFor,
+		Payload:  payload,
+	}); sendErr != nil {
+		e.bgLogger.Warn("deliver learning mode", "session_id", msg.From, "error", sendErr)
+	}
+}
+
+func (e *InfaiAgentEngine) learningModeFor(sessionID uuid.UUID, observed string) (contracts.LearningMode, error) {
+	sess, ok := e.Session(sessionID)
+	if !ok {
+		return contracts.GuidedLearning, errors.New("the session is no longer open")
+	}
+
+	entries, err := e.memoryStore.LearningJournalEntries(sess.Meta().ProjectID)
+	if err != nil {
+		return contracts.GuidedLearning, err
+	}
+
+	canSelfLearn, err := e.semanticSearch.CanSelfLearn(observed, entries)
+	if err != nil || !canSelfLearn {
+		return contracts.GuidedLearning, err
+	}
+	return contracts.SelfLearning, nil
 }
 
 func (e *InfaiAgentEngine) AEHandleLearnFromExperienceDeclined(msg *comms.AgentComm) {
@@ -235,7 +279,7 @@ func (e *InfaiAgentEngine) recordLearning(projectID uuid.UUID, entry store.Learn
 	}
 }
 
-func (e *InfaiAgentEngine) runLearningTool(editor *memory.DraftEditor, meta store.SessionMeta, request memory.LearningRequest) (string, error) {
+func (e *InfaiAgentEngine) runLearningTool(editor *memory.DraftEditor, sess *session.InfaiAgentSession, request memory.LearningRequest) (string, error) {
 	tc := request.ToolCall
 	switch tc.Function.Name {
 	case contracts.SearchSimilarMemoriesTool:
@@ -338,8 +382,13 @@ func (e *InfaiAgentEngine) runLearningTool(editor *memory.DraftEditor, meta stor
 			}
 
 			if !draft.Empty() {
+				meta := sess.Meta()
 				e.recordLearning(meta.ProjectID, store.LearningEntry{
-					Outcome: store.LearningSaved, SessionID: meta.ID, Corrections: request.Corrections,
+					Outcome:     store.LearningSaved,
+					Mode:        meta.LearningMode,
+					SessionID:   meta.ID,
+					Corrections: request.Corrections,
+					Observed:    sess.ReportedObservation(),
 				})
 			}
 

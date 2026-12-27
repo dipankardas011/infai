@@ -65,3 +65,12 @@ type LearnFromExperienceDeclined struct {
 	Observed string `json:"observed"`
 	Reason   string `json:"reason,omitempty"`
 }
+
+type LearningModeQuery struct {
+	Observed string `json:"observed"`
+}
+
+type LearningModeQueryResp struct {
+	Mode contracts.LearningMode `json:"mode"`
+	Err  string                 `json:"error,omitempty"`
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/dipankardas011/infai/pkg/agent/comms"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
@@ -60,6 +61,74 @@ func (s *InfaiAgentSession) memoryToolExecution(ctx context.Context, tc contract
 	}
 }
 
+func (s *InfaiAgentSession) queryLearningMode(ctx context.Context, tc *contracts.ToolCall) error {
+	report, err := memory.ParseLearnFromExperience(*tc)
+	if err != nil {
+		return err
+	}
+
+	setMode := func(mode contracts.LearningMode) error {
+		report.Mode = mode
+		arguments, err := json.Marshal(report)
+		if err != nil {
+			return fmt.Errorf("encode learning mode: %w", err)
+		}
+		tc.Function.Arguments = string(arguments)
+		return nil
+	}
+
+	if err := setMode(contracts.GuidedLearning); err != nil {
+		return err
+	}
+
+	payload, err := json.Marshal(comms.LearningModeQuery{Observed: report.Observed})
+	if err != nil {
+		return fmt.Errorf("encode learning mode query: %w", err)
+	}
+
+	callID := tc.ID
+	answers := make(chan comms.LearningModeQueryResp, 1)
+
+	unsubscribe, err := s.aeComms.Subscribe(comms.AgentCommKindLearningModeQueryResp, func(msg *comms.AgentComm) {
+		if msg.ReplyFor == nil || *msg.ReplyFor != callID {
+			return
+		}
+		var answer comms.LearningModeQueryResp
+		if err := json.Unmarshal(msg.Payload, &answer); err != nil {
+			answer.Err = fmt.Sprintf("decode the engine's learning mode: %v", err)
+		}
+		answers <- answer
+	})
+
+	if err != nil {
+		return fmt.Errorf("listen for the engine's learning mode: %w", err)
+	}
+
+	defer unsubscribe()
+
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	if err := s.aeComms.Send(ctx, &comms.AgentComm{
+		From:     s.meta.ID,
+		Kind:     comms.AgentCommKindLearningModeQuery,
+		ReplyFor: &callID,
+		Payload:  payload,
+	}); err != nil {
+		return err
+	}
+
+	select {
+	case answer := <-answers:
+		if answer.Err != "" {
+			return errors.New(answer.Err)
+		}
+		return setMode(answer.Mode)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func (s *InfaiAgentSession) recordLearningDenial(ctx context.Context, tc contracts.ToolCall, reason string) {
 	report, err := memory.ParseLearnFromExperience(tc)
 	if err != nil {
@@ -82,6 +151,8 @@ func (s *InfaiAgentSession) recordLearningDenial(ctx context.Context, tc contrac
 	}
 }
 
+func (s *InfaiAgentSession) ReportedObservation() string { return s.reportedObservation }
+
 func (s *InfaiAgentSession) learningToolExecution(ctx context.Context, tc contracts.ToolCall) (string, error) {
 	if s.stager == nil {
 		return "", errors.New("this session has no learning job somehow the experience_loop initialization has not got the stager state from engine")
@@ -96,6 +167,16 @@ func (s *InfaiAgentSession) learningToolExecution(ctx context.Context, tc contra
 			return "", fmt.Errorf("encode staged learnings: %w", err)
 		}
 		return string(out), nil
+	}
+
+	if tc.Function.Name == contracts.ClearStagedLearningsTool {
+		if err := memory.ParseClearStaged(tc); err != nil {
+			return "", err
+		}
+		if err := s.stager.Clear(); err != nil {
+			return "", err
+		}
+		return "the staged draft is now empty", nil
 	}
 
 	request, err := s.stager.Request(tc)

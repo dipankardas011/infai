@@ -9,12 +9,13 @@ import (
 // ApprovalRequest is the external engine/client representation of a pending
 // human decision. It deliberately contains no channel or runtime waiter.
 type ApprovalRequest struct {
-	ID          uuid.UUID `json:"id"`
-	SessionID   uuid.UUID `json:"session_id"`
-	SessionName string    `json:"session_name"`
-	ToolCall    ToolCall  `json:"tool_call"`
-	Fingerprint string    `json:"fingerprint"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          uuid.UUID  `json:"id"`
+	SessionID   uuid.UUID  `json:"session_id"`
+	SessionName string     `json:"session_name"`
+	ToolCall    ToolCall   `json:"tool_call"`
+	Fingerprint string     `json:"fingerprint"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 }
 
 type ApprovalDecision string

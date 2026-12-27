@@ -185,24 +185,37 @@ func (e *InfaiAgentEngine) listenForAgentComms() {
 			return
 		}
 		switch msg.Kind {
+		// Sidecar loop Foreground or Background.
 		case comms.AgentCommKindDelegateSidecar, comms.AgentCommKindDelegateSidecarBackground:
 			go e.AEHandleSpawnSidecar(msg)
+
+		// Child Agent Result to be sent to specific Id. Current: parent_id
 		case comms.AgentCommKindChildResult:
 			e.AEHandleRelayChildResult(msg)
+
+		// Child Agent SessionAgent Status to be relayed. Current: parent_id
 		case comms.AgentCommKindChildStatus:
 			e.AEHandleRelayChildStatus(msg)
 
+		// Learn From Experience tool call made by calling agent. Spawn experience_loop
 		case comms.AgentCommKindLearnFromExperience:
 			go e.AEHandleSpawnLearning(msg)
 
+		// Learning declined and needed to be recorded to learning_journal of that project.
 		case comms.AgentCommKindLearnFromExperienceDeclined:
 			go e.AEHandleLearnFromExperienceDeclined(msg)
 
+		// Memory Tool calls like search outside of experience_loop all are RO.
 		case comms.AgentCommKindMemoryRequest:
 			go e.AEHandleServeMemoryRequest(msg)
 
+		// Learning tools used in experience_loop they are RW in Nature.
 		case comms.AgentCommKindLearningRequest:
 			go e.AEHandleServeLearningRequest(msg)
+
+		// Its a PreTool Invocation check for learn from experience tool to assess mode=(self_learning|guided_learning) for experience_loop
+		case comms.AgentCommKindLearningModeQuery:
+			go e.AEHandleLearningModeQuery(msg)
 
 		default:
 			e.bgLogger.Warn("unhandled agent comm", "kind", msg.Kind, "from", msg.From)

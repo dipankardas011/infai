@@ -192,6 +192,15 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 				"tool", tc.Function.Name,
 				"policy", policy.String(),
 			)
+
+			// Pre Dispatch!
+			switch tc.Function.Name {
+			case contracts.LearnFromExperienceTool:
+				if err := s.queryLearningMode(s.ctx, &tc); err != nil {
+					s.l.WarnContext(s.ctx, "learning mode unknown, using guided", "call_id", tc.ID, "error", err)
+				}
+			}
+
 			status := contracts.ToolExecutionSuccess
 			content := ""
 			var toolImages []contracts.ImageInput
@@ -533,7 +542,7 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 
 			case contracts.SearchSimilarMemoriesTool, contracts.SearchSimilarExperiencesTool,
 				contracts.GetMemoryTool, contracts.InfoExperienceTool, contracts.GetProjectBriefTool,
-				contracts.UpdateProjectBriefTool, contracts.CurrentStagedLearningsTool,
+				contracts.UpdateProjectBriefTool, contracts.CurrentStagedLearningsTool, contracts.ClearStagedLearningsTool,
 				contracts.AddMemoryTool, contracts.UpdateMemoryTool, contracts.DeleteMemoryTool,
 				contracts.AddExperienceTool, contracts.DeleteExperienceTool, contracts.ConcludeLearningsTool:
 				var output string

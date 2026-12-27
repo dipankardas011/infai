@@ -73,6 +73,14 @@ func (s *Stager) AddCorrection() {
 	s.corrections++
 }
 
+func (s *Stager) Clear() error {
+	if s.concluded {
+		return errJobConcluded
+	}
+	s.draft, s.impacts = Draft{}, nil
+	return nil
+}
+
 func (s *Stager) Staged() contracts.StagedResponse {
 	response := contracts.StagedResponse{
 		Experience:           experienceView(s.draft.Experience),

@@ -34,6 +34,9 @@ const (
 	AgentCommKindLearningRequest AgentCommKind = "learning_request"
 	AgentCommKindLearningResult  AgentCommKind = "learning_result"
 
+	AgentCommKindLearningModeQuery     AgentCommKind = "learning_mode_query"
+	AgentCommKindLearningModeQueryResp AgentCommKind = "learning_mode_query_resp"
+
 	AgentCommKindSwarm AgentCommKind = "swarm"
 )
 
@@ -53,6 +56,9 @@ var allKinds = []AgentCommKind{
 
 	AgentCommKindLearningRequest,
 	AgentCommKindLearningResult,
+
+	AgentCommKindLearningModeQuery,
+	AgentCommKindLearningModeQueryResp,
 
 	AgentCommKindSwarm,
 }

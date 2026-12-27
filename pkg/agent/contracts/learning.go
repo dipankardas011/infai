@@ -85,6 +85,7 @@ type LearnFromExperienceArgs struct {
 	PrincipleHint    string            `json:"principle_hint,omitempty"`
 	AppliesTo        LearningAppliesTo `json:"applies_to,omitempty"`
 	RelatedMemoryIDs []uuid.UUID       `json:"related_memory_ids,omitempty"`
+	Mode             LearningMode      `json:"mode,omitempty"` // Written by the harness, never by the model
 }
 
 type LearningKind string
@@ -96,6 +97,13 @@ const (
 	LearningKindFailureRecovered LearningKind = "failure_recovered"
 	LearningKindProjectChange    LearningKind = "project_change"
 	LearningKindUserPreference   LearningKind = "user_preference"
+)
+
+type LearningMode string
+
+const (
+	GuidedLearning LearningMode = "guided_learning"
+	SelfLearning   LearningMode = "self_learning"
 )
 
 type LearningAppliesTo string

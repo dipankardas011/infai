@@ -44,6 +44,7 @@ Search memories and experiences first, and open what looks close. Then, first ma
 - otherwise: add a new rule.
 Then ask separately whether the project brief is now wrong or missing something.
 Stage the experience before the memories that rest on it. Every write answers with its impacts; resolve them all in this job, then conclude.
+If the draft went wrong, clear_staged_learnings empties it: stage again, or conclude with nothing staged.
 </decide>
 
 <rules>
