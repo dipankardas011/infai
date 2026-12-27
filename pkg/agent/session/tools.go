@@ -234,7 +234,7 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 					"tool", tc.Function.Name,
 				)
 
-				if err := s.performHITL(s.ctx, s.meta.ID, tc); err != nil {
+				if err := s.performHITL(s.ctx, s.meta.ID, &tc); err != nil {
 					if errors.Is(err, harnessErr.ErrTurnCanceled) {
 						turnCanceled = true
 						status = contracts.ToolExecutionDenied
@@ -919,7 +919,7 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 	}
 }
 
-func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, call contracts.ToolCall) error {
+func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, call *contracts.ToolCall) error {
 	approvalID, err := uuid.NewV7()
 	if err != nil {
 		return err
@@ -932,9 +932,13 @@ func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, 
 	request := contracts.ApprovalRequest{
 		ID:          approvalID,
 		SessionID:   s.meta.ID,
-		ToolCall:    call,
+		ToolCall:    *call,
 		Fingerprint: fingerprint,
 		CreatedAt:   time.Now().UTC(),
+	}
+	if isSelfLearningCall(*call) {
+		expiresAt := request.CreatedAt.Add(selfLearningCountdown)
+		request.ExpiresAt = &expiresAt
 	}
 
 	pending := &pendingApproval{
@@ -968,6 +972,12 @@ func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, 
 	)
 
 	s.browserApprovalOpened(ctx, request)
+
+	if request.ExpiresAt != nil {
+		timer := time.AfterFunc(time.Until(*request.ExpiresAt), func() { s.approveExpiredLearning(pending) })
+		defer timer.Stop()
+	}
+
 	var decision contracts.ApprovalConclusion
 	defer func() { s.browserApprovalClosed(request, decision) }()
 	select {
@@ -1013,7 +1023,7 @@ func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, 
 		}
 
 		if call.Function.Name == contracts.LearnFromExperienceTool {
-			s.recordLearningDenial(ctx, call, decision.Reason)
+			s.recordLearningDenial(ctx, *call, decision.Reason)
 		}
 
 		if decision.Reason != "" {
@@ -1021,5 +1031,6 @@ func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, 
 		}
 		return harnessErr.ErrApprovalDenied
 	}
+	*call = pending.request.ToolCall
 	return nil
 }

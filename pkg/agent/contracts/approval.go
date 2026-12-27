@@ -24,6 +24,7 @@ const (
 	ApprovalApprove        ApprovalDecision = "approve"
 	ApprovalDeny           ApprovalDecision = "deny"
 	ApprovalDenyWithReason ApprovalDecision = "deny_with_reason"
+	ApprovalHold           ApprovalDecision = "hold"
 )
 
 type ApprovalConclusion struct {

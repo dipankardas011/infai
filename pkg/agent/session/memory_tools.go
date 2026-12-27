@@ -67,17 +67,7 @@ func (s *InfaiAgentSession) queryLearningMode(ctx context.Context, tc *contracts
 		return err
 	}
 
-	setMode := func(mode contracts.LearningMode) error {
-		report.Mode = mode
-		arguments, err := json.Marshal(report)
-		if err != nil {
-			return fmt.Errorf("encode learning mode: %w", err)
-		}
-		tc.Function.Arguments = string(arguments)
-		return nil
-	}
-
-	if err := setMode(contracts.GuidedLearning); err != nil {
+	if err := setLearningMode(tc, report, contracts.GuidedLearning); err != nil {
 		return err
 	}
 
@@ -123,7 +113,7 @@ func (s *InfaiAgentSession) queryLearningMode(ctx context.Context, tc *contracts
 		if answer.Err != "" {
 			return errors.New(answer.Err)
 		}
-		return setMode(answer.Mode)
+		return setLearningMode(tc, report, answer.Mode)
 	case <-ctx.Done():
 		return ctx.Err()
 	}

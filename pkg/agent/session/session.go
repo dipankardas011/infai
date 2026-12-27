@@ -733,6 +733,10 @@ func (s *InfaiAgentSession) CancelTurn() error {
 }
 
 func (s *InfaiAgentSession) ResolveApproval(id uuid.UUID, decision contracts.ApprovalConclusion) error {
+	if decision.Decision == contracts.ApprovalHold {
+		return s.holdLearningCountdown(id, decision.Fingerprint)
+	}
+
 	var (
 		request contracts.ApprovalRequest
 		pending *pendingApproval

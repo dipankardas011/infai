@@ -17,7 +17,7 @@ import (
 func denyToolCall(t *testing.T, s *InfaiAgentSession, call contracts.ToolCall, conclusion contracts.ApprovalConclusion) {
 	t.Helper()
 	result := make(chan error, 1)
-	go func() { result <- s.performHITL(s.ctx, s.meta.ID, call) }()
+	go func() { result <- s.performHITL(s.ctx, s.meta.ID, &call) }()
 
 	var pending *pendingApproval
 	for deadline := time.Now().Add(2 * time.Second); pending == nil; time.Sleep(time.Millisecond) {
