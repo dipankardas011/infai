@@ -610,7 +610,7 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		// under the pointer mid-selection.
 		m.refreshTranscript(!m.selecting)
 		m.reflow()
-		return m, waitStream(m.ctx, m.sessionStream)
+		return m, tea.Batch(waitStream(m.ctx, m.sessionStream), m.learningCountdownCmd())
 	case sessionEventMsg:
 		if m.sessionCancel == nil || msg.sessionID != m.session.ID || msg.observerID != m.sessionObserverID {
 			return m, nil
@@ -632,6 +632,9 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.startSessionObserver(msg.sessionID)
 		}
 		cmd := waitStream(m.ctx, m.sessionStream)
+		if msg.event.Kind == contracts.EventApprovalRequested {
+			cmd = tea.Batch(cmd, m.learningCountdownCmd())
+		}
 		if eventCmd != nil {
 			cmd = tea.Batch(cmd, eventCmd)
 		}
@@ -983,6 +986,9 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case approvalResolvedMsg:
 		if msg.err != nil {
+			if m.approval != nil {
+				m.approval.holdSent = false
+			}
 			m.appendError(msg.err)
 			m.refreshTranscript(true)
 		}
@@ -1005,6 +1011,8 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.refreshTranscript(true)
 		return m, nil
+	case learningCountdownMsg:
+		return m, m.learningCountdownCmd()
 	case animationTickMsg:
 		if m.working {
 			return m, animationTickCmd()

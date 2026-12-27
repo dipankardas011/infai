@@ -43,6 +43,9 @@ type Approval struct {
 	SessionID   uuid.UUID
 	Fingerprint string
 	ToolCall    *contracts.ToolCall
+	ExpiresAt   *time.Time
+
+	holdSent bool
 }
 
 type ApprovalUpdate struct {

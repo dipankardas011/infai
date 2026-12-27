@@ -19,6 +19,7 @@ import (
 	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
+	"github.com/google/uuid"
 )
 
 // handleApprovalKey routes a key to a pending decision. It reports whether it
@@ -112,7 +113,7 @@ func choicesFor(approval *Approval) []approvalChoice {
 func (m *chatModel) moveApprovalChoice(delta int) tea.Cmd {
 	m.approvalChoice = max(0, min(m.approvalChoice+delta, len(choicesFor(m.approval))-1))
 	m.reflow()
-	return nil
+	return m.holdLearningCountdown()
 }
 
 // typeApprovalReason hands the composer to the reason, keeping the draft that
@@ -147,6 +148,11 @@ func (m *chatModel) resolveApproval(conclusion contracts.ApprovalConclusion) tea
 // bottom stack rather than a dialog, so the transcript stays readable while the
 // decision is being made.
 func (m *chatModel) showApproval(approval *Approval) {
+	if m.approval != nil && approval.ID != uuid.Nil && m.approval.ID == approval.ID {
+		m.approval = approval
+		m.reflow()
+		return
+	}
 	m.approval = approval
 	m.guidance = nil
 	m.approvalShown = false

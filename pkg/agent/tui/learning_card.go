@@ -2,7 +2,9 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"charm.land/bubbles/v2/textarea"
@@ -111,6 +113,23 @@ func (m *chatModel) handleGuidanceKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled
 	return cmd, true
 }
 
+type learningCountdownMsg struct{}
+
+func (m *chatModel) learningCountdownCmd() tea.Cmd {
+	if m.approval == nil || m.approval.ExpiresAt == nil || time.Until(*m.approval.ExpiresAt) <= 0 {
+		return nil
+	}
+	return tea.Tick(200*time.Millisecond, func(time.Time) tea.Msg { return learningCountdownMsg{} })
+}
+
+func (m *chatModel) holdLearningCountdown() tea.Cmd {
+	if m.approval == nil || m.approval.ExpiresAt == nil || m.approval.holdSent {
+		return nil
+	}
+	m.approval.holdSent = true
+	return resolveApprovalCmd(m.ctx, m.client, m.approval, contracts.ApprovalConclusion{Decision: contracts.ApprovalHold})
+}
+
 func (m *chatModel) learningCard() string {
 	arguments := m.approval.ToolCall.Function.Arguments
 	report, ok := decodeToolArguments[contracts.LearnFromExperienceArgs](arguments)
@@ -141,6 +160,14 @@ func (m *chatModel) learningCard() string {
 	if m.guidanceOpen() {
 		title = "Guide the agent"
 	}
+	if m.approval.ExpiresAt != nil {
+		seconds := max(math.Ceil(time.Until(*m.approval.ExpiresAt).Seconds()), 0)
+		countdown := fmt.Sprintf("Learning in %.0fs", seconds)
+		if m.guidanceOpen() {
+			countdown = title + " · " + countdown
+		}
+		title = countdown
+	}
 	lines := append(append(text, gap...), controls...)
 	return m.titledCard(title, strings.ReplaceAll(string(report.Kind), "_", " "), lines)
 }
@@ -156,7 +183,14 @@ func (m *chatModel) learningCardRows() int {
 func (m *chatModel) learningControls(width int, compact bool) []string {
 	if !m.guidanceOpen() {
 		buttons := m.approvalButtons(lipgloss.NewStyle())
-		return []string{spread(buttons, m.styles.hint.Render("←/→ choose · ⏎ select · ctrl+g details"), width)}
+		hint := "←/→ choose · ⏎ select · ctrl+g details"
+		if m.approval.ExpiresAt != nil {
+			hint = "←/→ stop · ⏎ learn now · ctrl+g details"
+			if lipgloss.Width(buttons)+lipgloss.Width(hint)+2 > width {
+				hint = "←/→ stop"
+			}
+		}
+		return []string{spread(buttons, m.styles.hint.Render(hint), width)}
 	}
 
 	var lines []string

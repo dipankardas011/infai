@@ -240,6 +240,7 @@ func approvalFromRequest(request *contracts.ApprovalRequest) *Approval {
 		SessionID:   request.SessionID,
 		Fingerprint: request.Fingerprint,
 		ToolCall:    &toolCall,
+		ExpiresAt:   request.ExpiresAt,
 	}
 }
 
