@@ -26,8 +26,9 @@ const (
 )
 
 type ApprovalConclusion struct {
-	ReqID       uuid.UUID        `json:"req_id"`
-	Fingerprint string           `json:"fingerprint"`
-	Decision    ApprovalDecision `json:"decision"`
-	Reason      string           `json:"reason,omitempty"`
+	ReqID       uuid.UUID         `json:"req_id"`
+	Fingerprint string            `json:"fingerprint"`
+	Decision    ApprovalDecision  `json:"decision"`
+	Reason      string            `json:"reason,omitempty"`
+	Guidance    *LearningGuidance `json:"guidance,omitempty"` // Used for learn_from_experience tool
 }

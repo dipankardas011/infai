@@ -726,38 +726,59 @@ func (s *InfaiAgentSession) CancelTurn() error {
 }
 
 func (s *InfaiAgentSession) ResolveApproval(id uuid.UUID, decision contracts.ApprovalConclusion) error {
-	s.mu.Lock()
+	var (
+		request contracts.ApprovalRequest
+		pending *pendingApproval
+	)
 
-	switch s.status {
-	case contracts.SessionCompleted, contracts.SessionMaxIterationExhausted, contracts.SessionTombstone:
-		fatalErr := s.fatalErr
-		s.mu.Unlock()
-		if fatalErr != nil {
-			return fmt.Errorf("session is concluded: %w", fatalErr)
-		}
-		return errors.New("session is concluded")
+	if err := func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
 
-	default:
-		if s.pendingApproval == nil || s.pendingApproval.request.ID != id {
-			s.mu.Unlock()
-			return errors.New("approval not found or already resolved")
+		switch s.status {
+		case contracts.SessionCompleted, contracts.SessionMaxIterationExhausted, contracts.SessionTombstone:
+			fatalErr := s.fatalErr
+			if fatalErr != nil {
+				return fmt.Errorf("session is concluded: %w", fatalErr)
+			}
+			return errors.New("session is concluded")
+
+		default:
+			switch {
+			case s.pendingApproval == nil, s.pendingApproval.request.ID != id:
+				return errors.New("approval not found or already resolved")
+
+			case subtle.ConstantTimeCompare([]byte(s.pendingApproval.request.Fingerprint), []byte(decision.Fingerprint)) != 1:
+				return errors.New("invalid approval fingerprint")
+
+			case decision.Decision != contracts.ApprovalApprove &&
+				decision.Decision != contracts.ApprovalDeny &&
+				decision.Decision != contracts.ApprovalDenyWithReason:
+				return errors.New("invalid approval decision")
+
+			case s.pendingApproval.request.ToolCall.Function.Name == contracts.LearnFromExperienceTool &&
+				decision.Decision != contracts.ApprovalApprove:
+
+				if decision.Decision != contracts.ApprovalDenyWithReason || decision.Guidance == nil {
+					return fmt.Errorf("%s takes an approval or guidance", contracts.LearnFromExperienceTool)
+				}
+				reason, err := decision.Guidance.Reason()
+				if err != nil {
+					return err
+				}
+
+				decision.Reason = reason
+			}
 		}
 
-		if subtle.ConstantTimeCompare([]byte(s.pendingApproval.request.Fingerprint), []byte(decision.Fingerprint)) != 1 {
-			s.mu.Unlock()
-			return errors.New("invalid approval fingerprint")
-		}
+		pending = s.pendingApproval
+		s.pendingApproval = nil
+		request = pending.request
 
-		if decision.Decision != contracts.ApprovalApprove && decision.Decision != contracts.ApprovalDeny && decision.Decision != contracts.ApprovalDenyWithReason {
-			s.mu.Unlock()
-			return errors.New("invalid approval decision")
-		}
+		return nil
+	}(); err != nil {
+		return err
 	}
-
-	pending := s.pendingApproval
-	s.pendingApproval = nil
-	request := pending.request
-	s.mu.Unlock()
 
 	// The decision is validated and released here; moving the session's status
 	// is the hub's decision, taken from the event.

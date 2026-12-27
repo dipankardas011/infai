@@ -287,7 +287,7 @@ func ExperienceLoopTools() []contracts.Tool {
 func LearnFromExperienceTool() contracts.Tool {
 	return contracts.Tool{
 		Name:        string(contracts.LearnFromExperienceTool),
-		Description: "Record something this session learned so a future session acts differently. A separate learning job runs on this report alone — it sees nothing else from this conversation — and asks the user before anything is saved.",
+		Description: "Record something this session learned so a future session acts differently. It should be worth saving. A separate learning job runs on this report alone — it sees nothing else from this conversation. When the user answers with guidance.",
 		Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 			"kind": map[string]any{
 				"type": "string",

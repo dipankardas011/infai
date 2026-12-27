@@ -68,7 +68,7 @@ type Client interface {
 	Chat(ctx context.Context, input contracts.UserInput, thinking contracts.InfaiThinkingLevel, onDelta func(kind contracts.EventStreamKind, text string), onApproval func(ApprovalUpdate)) (*ChatReply, error)
 	SendMessage(ctx context.Context, input contracts.UserInput, thinking contracts.InfaiThinkingLevel) error
 	JoinSession(ctx context.Context, id uuid.UUID, onView func(glue.SessionView), onEvent func(contracts.EventStream)) error
-	ResolveApproval(ctx context.Context, approval Approval, decision string, reason string) error
+	ResolveApproval(ctx context.Context, approval Approval, conclusion contracts.ApprovalConclusion) error
 	ResolveElicitation(ctx context.Context, id uuid.UUID, reqID uuid.UUID, action string, content map[string]any) error
 	CancelTurn(ctx context.Context, id uuid.UUID) error
 	SetSession(id uuid.UUID)

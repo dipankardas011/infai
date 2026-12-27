@@ -260,12 +260,9 @@ func (c *RemoteClient) CancelTurn(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-func (c *RemoteClient) ResolveApproval(ctx context.Context, approval Approval, decision string, reason string) error {
-	payload, err := json.Marshal(map[string]string{
-		"fingerprint": approval.Fingerprint,
-		"decision":    decision,
-		"reason":      reason,
-	})
+func (c *RemoteClient) ResolveApproval(ctx context.Context, approval Approval, conclusion contracts.ApprovalConclusion) error {
+	conclusion.ReqID, conclusion.Fingerprint = approval.ID, approval.Fingerprint
+	payload, err := json.Marshal(conclusion)
 	if err != nil {
 		return err
 	}

@@ -3216,7 +3216,9 @@ func (stubChatClient) SendMessage(context.Context, contracts.UserInput, contract
 func (stubChatClient) JoinSession(context.Context, uuid.UUID, func(glue.SessionView), func(contracts.EventStream)) error {
 	return nil
 }
-func (stubChatClient) ResolveApproval(context.Context, Approval, string, string) error { return nil }
+func (stubChatClient) ResolveApproval(context.Context, Approval, contracts.ApprovalConclusion) error {
+	return nil
+}
 func (stubChatClient) ResolveElicitation(context.Context, uuid.UUID, uuid.UUID, string, map[string]any) error {
 	return nil
 }

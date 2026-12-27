@@ -338,13 +338,13 @@ memories:
 
 ### 8.7 HITL
 
-Every write and conclude asks the user (`auditor.ExperienceLoopPolicy`); reads are allowed. A decline returns to the loop as the tool's error with the user's reason. Canceling the parent's turn or closing it ends the loop without saving. Planned replacement: the guardian approval (9.7).
+Every write and conclude asks the user (`auditor.ExperienceLoopPolicy`); reads are allowed. A decline returns to the loop as the tool's error with the user's reason. Canceling the parent's turn or closing it ends the loop without saving.
 
 ## 9. Self-learning (next)
 
 Goal: like a person gaining experience — start supervised, earn independence subject by subject from the track record (not the model's confidence), lose it quickly when corrected. Today every staged write and every conclude asks the user (8.7), which is the right start but too many approvals per job to last.
 
-The learning journal (9.2) records decisions. The guardian approval (9.7) does not exist yet: approval is per tool call. It comes before any autonomy (N3).
+The learning journal (9.2) records decisions. The user decides at `learn_from_experience` with Learn or Guidance (9.7).
 
 ### 9.1 Subjects
 
@@ -359,7 +359,7 @@ The learning journal (9.2) records decisions. The guardian approval (9.7) does n
 | Signal | Source today | Needed for |
 |---|---|---|
 | Job outcome and corrections | learning journal | track record |
-| Guardian decision: Learn, Guidance (the form, 9.7) or Discard | guardian approval (not built) | track record, past guidance |
+| Decision at `learn_from_experience`: Learn or Guidance (9.7) | learning journal | track record, past guidance |
 | Memory injected / inspected | recall, `inspect_memory` (not logged) | usefulness, lifecycle |
 | Later correction: a memory updated or deleted after it was injected | commit + usage log | demotion |
 
@@ -371,7 +371,7 @@ The learning journal (9.2) records decisions. The guardian approval (9.7) does n
 ```
 
 - `saved`: written by the engine right after `conclude_learnings` saves. `corrections` counts the user's Deny and Deny With Reason inside the loop; their reasons are not stored.
-- `declined`: the user denied `learn_from_experience`, so no loop ran. The parent session tells the engine with `learn_from_experience_declined`; `observed` comes from the report and `reason` from the user.
+- `declined`: the user answered `learn_from_experience` with Guidance (9.7), so no loop ran. The parent session tells the engine with `learn_from_experience_declined`; `observed` comes from the report and `reason` is the guidance.
 - Nothing is written when a job stages nothing, runs out of turns, fails or is canceled before saving. The session records how it ended.
 - **Clean** = `saved` with 0 corrections; derived, not stored. It measures trust, not the quality of a memory: never rank memories by it. When `self_learning` exists, a `mode` field keeps unreviewed jobs from counting as clean.
 
@@ -383,7 +383,7 @@ The learning journal (9.2) records decisions. The guardian approval (9.7) does n
 session work
    │ main agent: learn_from_experience
    ▼
-engine gate (9.4) ── guided_learning ──► normal approval, no countdown
+engine gate (9.4) ── guided_learning ──► Learn or Guidance (9.7), no countdown
    │ self_learning (phase ≥ 2) ──► 30 s countdown; ←/→ stops it and makes the job guided
    ▼
 experience_loop: LearningJob (+ past guidance on the similar memories)
@@ -391,10 +391,7 @@ experience_loop: LearningJob (+ past guidance on the similar memories)
    ▼
 conclude_learnings
    │ self_learning ──► save, no approval; digest entry with undo
-   │ guided_learning ──► guardian (9.7)
-   ▼
-guardian: Learn ──► save    Guidance form ──► loop revises    Discard ──► end, nothing saved
-   │
+   │ guided_learning ──► Approve saves; Deny / Deny With Reason goes back to the loop
    ▼
 learning journal ──► next gate answer and next LearningJob (past guidance)
 ```
@@ -403,7 +400,7 @@ Every human decision improves the next job twice: the subject's record (autonomy
 
 ### 9.4 The gate: guided or self learning (phase ≥ 2)
 
-The engine decides the mode once, when `learn_from_experience` is called, before the approval is shown. Inputs are only the guardian's past decisions and similarity to stored memories, never the model's confidence.
+The engine decides the mode once, when `learn_from_experience` is called, before the approval is shown. Inputs are only the user's past decisions and similarity to stored memories, never the model's confidence.
 
 1. **Familiar**: the similarity of the report to the closest memory of the session's project is above a cutoff; otherwise the report belongs to no group → guided. One best score, not a sum: a sum grows with the store, and unrelated reports passed it in the test.
 2. **Record**: Wilson lower bound (z = 1.645) of the project's clean jobs / (saved + declined + undone) in its learning journal ≥ 0.80. Computed: 5/5 → 0.65, 10/10 → 0.79, 15/15 → 0.85, 19/20 → 0.80, 20/20 → 0.88, 29/30 → 0.86. So ≈ 11 clean jobs in a row, or 19 clean out of 20.
@@ -411,7 +408,7 @@ The engine decides the mode once, when `learn_from_experience` is called, before
 
 All three → `self_learning`; anything else → `guided_learning`. Only a clean job the user reviewed earns trust: an approval by countdown never counts.
 
-**The cutoff is open.** With `blink-8M`, related reports scored 0.20–0.37 and unrelated ones up to 0.25 (10 hand-written reports), so no value separates them yet. Phase 1 logs the similarity beside the guardian's decision and sets it from that.
+**The cutoff is open.** With `blink-8M`, related reports scored 0.20–0.37 and unrelated ones up to 0.25 (10 hand-written reports), so no value separates them yet. Phase 1 logs the similarity beside the user's decision and sets it from that.
 
 **Passing the mode.** The engine keeps its decision by tool call id and uses it when it creates the loop session. It never travels in the tool arguments: the model writes those.
 
@@ -430,8 +427,8 @@ A new memory can still contradict an old one, so undo stays necessary. After the
 
 | Phase | Behaviour | Exit |
 |---|---|---|
-| 0 (now) | Every write and conclude asks. | logs of N1 in place |
-| 0.5 | One approval per job: reads and staged writes run free, only `conclude_learnings` asks (policy `guardian`, gate always `ask`), with the guardian view and form (9.7). | stable |
+| 0 | Every write and conclude asks. | logs of N1 in place |
+| 0.5 (now) | Learn or Guidance at `learn_from_experience` (9.7); every write and conclude still asks. | stable |
 | 1 (shadow) | Still asks; runs the gate at `learn_from_experience` and logs `similarity` and `would_auto`. | agreement ≥ 0.95 over ≥ 50 would-auto jobs |
 | 2 | `self_learning` with the countdown: a job adds project memories alone, everything else in 9.4 asks; ~1 in 10 still guided; next-session digest with undo (undo counts as a decline). | agreement holds |
 | 3 | Autonomy for updates too; groups finer than a project; subject-growth suggestions via HITL. | — |
@@ -440,69 +437,34 @@ A new memory can still contradict an old one, so undo stays necessary. After the
 
 When an `experience_loop` reaches its turn limit with impacts open, ask the user in the parent: give it more turns, or stop (nothing is saved). The agent loop ends the session at `iter > MaxQ` today; an optional hook there can raise the limit. Check first how a child's approval reaches the user, because the question must appear in the parent the user is looking at.
 
-### 9.7 Guardian approval (`conclude_learnings`)
+### 9.7 Learn or Guidance (`learn_from_experience`, built)
 
-The human reviews a learning job as its guardian: once per job, on the whole draft, and teaches when declining.
-
-**Policy.** A fourth decision `guardian` next to `allow | human | deny`. `human` keeps meaning "always ask the person"; `guardian` means "show the guardian the whole draft". It applies to guided jobs; in a self-learning job conclude is `allow` (9.4). Code-only: `TranslateToHITLPolicy` rejects it from `tools.json`. `ExperienceLoopPolicy`: reads and staged writes `allow`, `conclude_learnings` `guardian`. Writes stay only staged until conclude, so the one approval covers them.
-
-**Flow.**
-
-1. The session sends `learning_guardian {draft}` over `aeComms`.
-2. The engine answers `{view}`: the guardian view, built by the engine because only it holds the stored text to diff against.
-3. The session raises an `ApprovalRequest` carrying the view; the TUI shows the guardian band instead of the three-button band. TUI only; no browser panel.
-
-**Guardian view.** Every item of the draft in full, so the guardian judges what is saved, not a summary. Read-only in v1: a wrong scope or keyword is corrected through Guidance.
-
-- **Experience** added: `summary`, `keywords`, `what_happened`, `why_it_matters`, and the memories citing it. Deleted: the same fields and the reason given.
-- **Memory** added: scope and every field of 2.1 (`title`, `description`, `condition`, `triggers`, `exception`, `tags`, `body`) plus its links (`generalizes` titles, `evidenced_by`). Updated: every field shown, the changed ones as old / new, link changes, a move to shared. Deleted: every field and the reason.
-- **Project brief** updated: revision old → new, each of the five sections with old / new when changed, sources added and removed.
-- **Open impacts** are none by construction (conclude refuses them), so the view does not show them.
-
-**Guardian band — three buttons, no plain Deny:**
+The decision is at the door: whether this experience is worth learning. What follows is execution, so the loop's own tools keep Approve / Deny / Deny With Reason.
 
 | Button | Decision sent | Result |
 |---|---|---|
-| Learn | `approve` | conclude runs and saves |
-| Guidance | `deny_with_reason`, the form's markdown as the reason | the loop gets it as the tool error and revises |
-| Discard | `discard` (new) | the job ends, nothing is saved; for a report that is itself wrong |
+| Learn | `approve` | the loop starts |
+| Guidance | `deny_with_reason` with `guidance {wrong, instead}` | no loop; the main agent corrects the report and calls again, or drops it if the user says so; the journal gets `declined` |
 
-**Guidance form.** A structured way to write the same deny-with-reason text; nothing new travels. Fields:
+There is no Deny and no Discard: a refusal without a reason teaches nothing. To refuse a learning completely, say so in the guidance.
 
-- what is wrong (required);
-- where it applies: this task / this project / shared (required, a choice);
-- what to understand instead (required);
-- exceptions (optional, its heading left out when empty).
+**Card.** A bordered card takes the place of the approval band and the composer; the transcript stays above it. It shows what the agent observed and why it matters, then the two buttons. Guidance opens both questions in the same card, each with a counter:
 
-The form replaces the composer while it is open and ends with its own **Send guidance** button. Keys:
-
-| Key | Where | Does |
+| Question | Required | Limit |
 |---|---|---|
-| tab / shift+tab | anywhere | focus: what is wrong → where it applies → understand instead → exceptions → Send guidance → top |
-| ⏎ | text field | next field; never sends |
-| shift+enter (also alt+enter, ctrl+j, as in the composer) | text field | new line |
-| ←/→ | where it applies | this task / this project / shared |
-| ⏎ | Send guidance | sends; a required field left empty is named and focused instead |
-| esc | anywhere | back to Learn / Guidance / Discard, text kept |
+| What is wrong? | yes | 150 characters |
+| What should it understand instead? | no | 250 characters |
 
-The TUI joins them into markdown, one heading per field, and sends it as `ApprovalConclusion.Reason` with `deny_with_reason`:
+tab switches question; ⏎ goes to the second question, then sends; esc goes back to the buttons and keeps both answers. Typing and pasting stop at the limit. The composer draft is untouched. When rows are short the report is cut first (ctrl+g shows all of it in the transcript), then the question without focus becomes one line.
 
-```markdown
-## What is wrong
-…
-## Where it applies
-this project
-## What to understand instead
-…
-## Exceptions
-…
+**Checks.** `ResolveApproval` in the session refuses anything but `approve` or valid guidance for this tool, and the approval stays open. It joins the answers into the reason that the agent and the journal get:
+
+```
+What is wrong: …
+What to understand instead: …
 ```
 
-The loop gets that text as the tool error, as today; `learning.jsonl` stores it; later jobs get it back as past guidance on the memories the job touched (N4).
-
-**Ending.** No cap on Guidances: the guardian decides when to stop by choosing Learn or Discard. Discard ends the job as `discarded` and makes `Stager.Request` refuse further calls, as after conclude.
-
-**Open.** How a child loop's approval reaches the parent view the user is looking at (also 9.6): check before building the band.
+Guidance followed by a saved report leaves two journal lines, `declined` and `saved`: the agent did need help.
 
 ## 10. Lifecycle (next)
 
@@ -533,7 +495,7 @@ Decide once real usage data exists (N1):
 | N0 | Trial on real sessions (claude-cli and one API provider): a correction, recall in a new session, a brief change reaching an idle parent, an empty job, cancel mid-job, resume. Run `go test -race ./pkg/agent/...`. | everything below builds on how the model actually behaves |
 | N1 | Learning journal (9.2): built. Left: `usage.jsonl` | track record, guidance, lifecycle all need it |
 | N2 | Permanent store tests: rollback on a failed apply, recovery from a leftover `commit.json`, broken-store refusal | the commit path has only been checked by throwaway tests |
-| N3 | Phase 0.5, guardian approval (9.7): policy `guardian`, engine `learning_guardian` (builds the view), full guardian view, Learn / Guidance form / Discard in the TUI | per-write approvals are too many to use daily; the gate judges whole jobs, so the human must too |
+| N3 | Phase 0.5, Learn / Guidance at `learn_from_experience` (9.7): built | the decision to learn belongs at the door, and every refusal carries a reason |
 | N4 | Past guidance: declines on the similar memories added to the `LearningJob` | each correction improves the next job |
 | N5 | Use `NearDuplicate`: mark near-duplicates in the `LearningJob` and the search results, and include them in full | avoids a second memory for a stored rule |
 | N6 | Do not re-inject a memory the session already holds: pass held ids to recall before the budget cut | saves context, keeps recall fresh |
@@ -554,7 +516,8 @@ Known quirks to fix along the way: foreground tool messages are appended after t
 
 ## Changes
 
-- 2026-12-26 (learning journal): `learning.jsonl` is now one file per project under `objects/learning_journal/`, at most 100 lines, with two outcomes, `saved` (with `corrections`) and `declined` (9.2). Trust comes from clean jobs (9.4). Dropped: the memory ids, `decided_by`, `touched_ids`, `guidances`, `gate`, the other outcomes and the in-memory indexes. The approval buttons in 9.7 are still to be moved to `learn_from_experience`.
+- 2026-12-27 (Learn or Guidance): `learn_from_experience` offers Learn and Guidance, two questions limited to 150 and 250 characters (9.7). The guardian approval at `conclude_learnings` is dropped with its policy, view, four-field form and Discard: concluding is execution, so the loop keeps Approve / Deny / Deny With Reason. N3 updated.
+- 2026-12-26 (learning journal): `learning.jsonl` is now one file per project under `objects/learning_journal/`, at most 100 lines, with two outcomes, `saved` (with `corrections`) and `declined` (9.2). Trust comes from clean jobs (9.4). Dropped: the memory ids, `decided_by`, `touched_ids`, `guidances`, `gate`, the other outcomes and the in-memory indexes.
 - 2026-12-26 (semantic search, two learning modes): `blink-8M` replaces BM25 in `NewLearningJob`, both loop searches and `recall_memories`; BM25 stays for auto-injection and as the fallback (5.2). Self-learning is redesigned (9.1–9.5, 9.7): the engine picks `guided_learning` or `self_learning` once, at `learn_from_experience`, with a 30 s countdown there and none at conclude; group = project to start; a self-learning job only adds project memories alone. The TF-IDF support mass is gone; the similarity cutoff is left to shadow data.
 - 2026-12-24 (guardian approval): the old Learn/Guidance form, dropped in the 2026-12-19 rewrite, comes back as the guardian approval (9.7): a code-only `guardian` policy decision on `conclude_learnings`; the engine answers `ask | allow` and never denies; buttons Learn (= approve), Guidance (= deny with reason; the form only structures the reason text as markdown headings), Discard (new); no plain Deny; no cap on Guidances; the view shows every field of every item; TUI only. `learning.jsonl` gains outcome, `decided_by`, `touched_ids`, `guidances`, `gate` (9.2). The gate's cosine is TF-IDF over the recall tokenizer; Wilson numbers computed at z = 1.645 (9.4). N1, N3 updated.
 - 2026-12-19 (rebuild, as built in PR #81): sections 2–8 rewritten to match the code; 9–12 turned into the next plan.

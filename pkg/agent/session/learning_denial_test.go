@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/memory"
 )
 
-func denyToolCall(t *testing.T, s *InfaiAgentSession, call contracts.ToolCall, decision contracts.ApprovalDecision, reason string) {
+func denyToolCall(t *testing.T, s *InfaiAgentSession, call contracts.ToolCall, conclusion contracts.ApprovalConclusion) {
 	t.Helper()
 	result := make(chan error, 1)
 	go func() { result <- s.performHITL(s.ctx, s.meta.ID, call) }()
@@ -28,9 +29,8 @@ func denyToolCall(t *testing.T, s *InfaiAgentSession, call contracts.ToolCall, d
 		s.mu.Unlock()
 	}
 
-	if err := s.ResolveApproval(pending.request.ID, contracts.ApprovalConclusion{
-		ReqID: pending.request.ID, Fingerprint: pending.request.Fingerprint, Decision: decision, Reason: reason,
-	}); err != nil {
+	conclusion.ReqID, conclusion.Fingerprint = pending.request.ID, pending.request.Fingerprint
+	if err := s.ResolveApproval(pending.request.ID, conclusion); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -48,8 +48,8 @@ func TestDenialsInsideTheLearningLoopAreCorrections(t *testing.T) {
 	s.meta.AgentKind = contracts.ExperienceLoopAgent
 	s.stager = memory.NewExperienceLoopStager()
 
-	denyToolCall(t, s, contracts.ToolCall{ID: "call-1", Function: contracts.Function{Name: contracts.AddMemoryTool}}, contracts.ApprovalDeny, "")
-	denyToolCall(t, s, contracts.ToolCall{ID: "call-2", Function: contracts.Function{Name: contracts.ConcludeLearningsTool}}, contracts.ApprovalDenyWithReason, "wrong scope")
+	denyToolCall(t, s, contracts.ToolCall{ID: "call-1", Function: contracts.Function{Name: contracts.AddMemoryTool}}, contracts.ApprovalConclusion{Decision: contracts.ApprovalDeny})
+	denyToolCall(t, s, contracts.ToolCall{ID: "call-2", Function: contracts.Function{Name: contracts.ConcludeLearningsTool}}, contracts.ApprovalConclusion{Decision: contracts.ApprovalDenyWithReason, Reason: "wrong scope"})
 
 	request, err := s.stager.Request(contracts.ToolCall{Function: contracts.Function{Name: contracts.ConcludeLearningsTool}})
 	if err != nil {
@@ -68,11 +68,13 @@ func TestDeniedLearnFromExperienceReachesTheEngine(t *testing.T) {
 	}
 	s.aeComms = hub.NewSessionAgentComms(s.meta.ID)
 
-	denyToolCall(t, s, contracts.ToolCall{ID: "call-1", Function: contracts.Function{Name: contracts.BashTool, Arguments: `{"command":"ls"}`}}, contracts.ApprovalDeny, "")
+	denyToolCall(t, s, contracts.ToolCall{ID: "call-1", Function: contracts.Function{Name: contracts.BashTool, Arguments: `{"command":"ls"}`}}, contracts.ApprovalConclusion{Decision: contracts.ApprovalDeny})
 	denyToolCall(t, s, contracts.ToolCall{ID: "call-2", Function: contracts.Function{
 		Name:      contracts.LearnFromExperienceTool,
 		Arguments: `{"kind":"root_cause","observed":"the build hung","context":"ci","why_it_matters":"set a timeout"}`,
-	}}, contracts.ApprovalDenyWithReason, "known already")
+	}}, contracts.ApprovalConclusion{
+		Decision: contracts.ApprovalDenyWithReason, Guidance: &contracts.LearningGuidance{Wrong: "known already", Instead: "skip repeats"},
+	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -85,7 +87,47 @@ func TestDeniedLearnFromExperienceReachesTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	if msg.Kind != comms.AgentCommKindLearnFromExperienceDeclined || msg.From != s.meta.ID ||
-		declined.Observed != "the build hung" || declined.Reason != "known already" {
+		declined.Observed != "the build hung" || declined.Reason != "What is wrong: known already\nWhat to understand instead: skip repeats" {
 		t.Fatalf("engine received %s from %s: %+v", msg.Kind, msg.From, declined)
+	}
+}
+
+func TestLearnFromExperienceTakesOnlyApprovalOrGuidance(t *testing.T) {
+	guidance := func(wrong, instead string) contracts.ApprovalConclusion {
+		return contracts.ApprovalConclusion{Decision: contracts.ApprovalDenyWithReason, Guidance: &contracts.LearningGuidance{Wrong: wrong, Instead: instead}}
+	}
+	for name, tc := range map[string]struct {
+		conclusion contracts.ApprovalConclusion
+		accepted   bool
+	}{
+		"learn":               {contracts.ApprovalConclusion{Decision: contracts.ApprovalApprove}, true},
+		"guidance at limits":  {guidance(strings.Repeat("é", contracts.MaxGuidanceWrong), strings.Repeat("é", contracts.MaxGuidanceInstead)), true},
+		"only what is wrong":  {guidance("wrong", ""), true},
+		"plain deny":          {contracts.ApprovalConclusion{Decision: contracts.ApprovalDeny}, false},
+		"free text reason":    {contracts.ApprovalConclusion{Decision: contracts.ApprovalDenyWithReason, Reason: "no"}, false},
+		"nothing is wrong":    {guidance("  ", "instead"), false},
+		"wrong is too long":   {guidance(strings.Repeat("a", contracts.MaxGuidanceWrong+1), ""), false},
+		"instead is too long": {guidance("wrong", strings.Repeat("a", contracts.MaxGuidanceInstead+1)), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newBareRuntimeSession(t, nil, nil, nil)
+			pending := &pendingApproval{
+				request: contracts.ApprovalRequest{
+					ID: s.meta.ID, Fingerprint: "f",
+					ToolCall: contracts.ToolCall{Function: contracts.Function{Name: contracts.LearnFromExperienceTool}},
+				},
+				decision: make(chan contracts.ApprovalConclusion, 1),
+			}
+			s.pendingApproval = pending
+			tc.conclusion.Fingerprint = "f"
+
+			err := s.ResolveApproval(s.meta.ID, tc.conclusion)
+			if (err == nil) != tc.accepted {
+				t.Fatalf("accepted = %v, want %v: %v", err == nil, tc.accepted, err)
+			}
+			if stillOpen := s.pendingApproval == pending; stillOpen == tc.accepted {
+				t.Fatalf("approval still open = %v after accepted = %v", stillOpen, tc.accepted)
+			}
+		})
 	}
 }
