@@ -801,3 +801,66 @@ func TestClaudeStreamedContentIsNotRepeated(t *testing.T) {
 		}
 	}
 }
+
+func TestClaudeStreamRejectsToolCallsInTextWithoutEchoingThem(t *testing.T) {
+	const payload = `{"content":null,"tool_calls":[{"name":"read","input":{"path":"example-private-path"}}]}`
+	for _, text := range []string{payload, "Checking first.\n```json\n" + payload + "\n```"} {
+		encoded, err := json.Marshal(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream := fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"text","text":%s}]}}
+{"type":"result","subtype":"success","result":%s}`, encoded, encoded)
+		_, allowed, err := claudeToolSchema(testClaudeTools())
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := decodeClaudeStream(context.Background(), strings.NewReader(stream), nil, allowed, nil)
+		if err == nil || !strings.Contains(err.Error(), "no structured output") {
+			t.Fatal("expected the missing structured output error")
+		}
+		if result.Output != nil || result.NativeTool != nil || strings.Contains(err.Error(), "example-private-path") {
+			t.Fatal("unvalidated tool text was accepted or echoed")
+		}
+	}
+}
+
+func TestClaudeToolSchemaDoesNotCapCallsAtTheToolCount(t *testing.T) {
+	schema, _, err := claudeToolSchema(testClaudeTools())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Properties struct {
+			ToolCalls map[string]any `json:"tool_calls"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(schema), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if limit, ok := decoded.Properties.ToolCalls["maxItems"]; ok {
+		t.Fatalf("maxItems = %v; one tool may be called more than once in a reply", limit)
+	}
+}
+
+// Claude Code silently drops a schema it cannot compile, so nothing outside the
+// portable keywords may reach it.
+func TestClaudeToolSchemaIsPortable(t *testing.T) {
+	params := `{"$schema":"https://json-schema.org/draft/2020-12/schema","x-vendor":true,"type":"object",
+		"$defs":{"ID":{"type":"string","example":"A"},"Node":{"type":"object","properties":{"next":{"$ref":"#/$defs/Node"}}}},
+		"properties":{"example":{"$ref":"#/$defs/ID","description":"kept"},"tree":{"$ref":"#/$defs/Node"},
+			"list":{"type":"array","items":{"type":"string","markdownDescription":"d"}}},"required":["example"]}`
+	schema, _, err := claudeToolSchema([]contracts.Tool{{Name: "lookup", Parameters: json.RawMessage(params)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, banned := range []string{"$schema", "x-vendor", "$defs", "$ref", `"example":"A"`, "markdownDescription"} {
+		if strings.Contains(schema, banned) {
+			t.Errorf("schema still carries %q: %s", banned, schema)
+		}
+	}
+	// The property named "example" survives with its reference inlined.
+	if want := `"example":{"description":"kept","type":"string"}`; !strings.Contains(schema, want) {
+		t.Errorf("missing %s in %s", want, schema)
+	}
+}

@@ -256,14 +256,7 @@ func decodeClaudeStream(ctx context.Context, reader io.Reader, opts *contracts.G
 			}
 			output, err := decodeClaudeOutput(event.StructuredOutput)
 			if err != nil {
-				detail := strings.TrimSpace(strings.Join([]string{event.Subtype, event.Result, string(event.Error), strings.Join(event.Errors, "; "), result.RateLimit}, " "))
-				if result.NativeText != "" {
-					detail += "; assistant text: " + result.NativeText
-				}
-				if detail == "" {
-					detail = "the CLI supplied no further details"
-				}
-				return result, fmt.Errorf("%w (result details: %s); expected schema output from the CLI; no unvalidated tool content was accepted", err, detail)
+				return result, fmt.Errorf("%w; expected structured_output from the CLI; no unvalidated tool content was accepted", err)
 			}
 			result.Output = output
 		}

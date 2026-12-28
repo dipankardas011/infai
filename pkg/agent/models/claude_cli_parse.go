@@ -45,15 +45,15 @@ func claudeToolSchema(tools []contracts.Tool) (string, claudeTools, error) {
 		})
 	}
 
-	items := any(false)
+	toolCalls := map[string]any{"type": "array", "items": false, "maxItems": 0}
 	if len(variants) > 0 {
-		items = map[string]any{"oneOf": variants}
+		toolCalls = map[string]any{"type": "array", "items": map[string]any{"oneOf": variants}}
 	}
 	schema := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
 			"content":    map[string]any{"type": []string{"string", "null"}},
-			"tool_calls": map[string]any{"type": "array", "items": items, "maxItems": len(variants)},
+			"tool_calls": toolCalls,
 		},
 		"required":             []string{"content", "tool_calls"},
 		"additionalProperties": false,
@@ -65,8 +65,8 @@ func claudeToolSchema(tools []contracts.Tool) (string, claudeTools, error) {
 	return string(raw), allowed, nil
 }
 
-// claudeArgumentsSchema reuses the tool's declared parameter schema verbatim,
-// falling back to an open object for a tool that declares none.
+// claudeArgumentsSchema embeds the tool's declared parameter schema in the
+// form Claude Code can compile, falling back to an open object for a tool that declares none.
 func claudeArgumentsSchema(tool contracts.Tool) any {
 	if len(tool.Parameters) == 0 {
 		return map[string]any{"type": "object"}
@@ -75,7 +75,7 @@ func claudeArgumentsSchema(tool contracts.Tool) any {
 	if err := json.Unmarshal(tool.Parameters, &schema); err != nil {
 		return map[string]any{"type": "object"}
 	}
-	return schema
+	return claudePortableSchema(schema, schema, nil)
 }
 
 // claudeStructuredOutput is the validated object the CLI hands back.
