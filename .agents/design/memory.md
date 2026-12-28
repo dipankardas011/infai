@@ -5,7 +5,7 @@ Status: **as built on 2026-12-19** (branch `feat/infaiw-memory`, PR #81, issue #
 Research prototypes (`go run` each; both exit non-zero on regression). Both predate the final model and show the retrieval maths, not the data model:
 
 - `.agents/research/vectorazation/memory_recall_bm25f.go`: recall (BM25F, coverage gate, one-hop links, scope).
-- `.agents/research/vectorazation/memory_knn_autonomy.go`: cosine kNN support mass + per-subject Wilson record (self-learning, section 9).
+- `.agents/research/vectorazation/memory_knn_autonomy.go`: cosine kNN support mass + per-subject Wilson record (an earlier self-learning idea; section 9 uses neither).
 
 ## 1. Principles
 
@@ -164,7 +164,7 @@ Code: `pkg/agent/memory` (`tokenize.go`, `porter.go`, `recall.go`, `experience_i
 3. **Gate**: coverage (idf-weighted share of the query's terms the memory holds) ≥ 0.30 and score ≥ 0.60 × top.
 4. **Links**: each kept memory that generalizes `g` adds `g` at 0.5 × its score.
 5. **Budget**: auto-injection ≤ 3 (`AutoInjectLimit`), `recall_memories` ≤ 5 (`RecallLimit`); the rest are counted in `more`.
-6. **Near-duplicate** (`Hit.NearDuplicate`): Σ query tf / |d| ≥ 0.25. Computed, but nothing reads it yet (task N5).
+6. **Near-duplicate** (`Hit.NearDuplicate`): Σ query tf / |d| ≥ 0.25. Computed, but nothing reads it; the cosine check of N5 replaces it (9.5).
 
 `MemoryIndex` keeps a partition per project (`byProject`), so a search only scores the partitions its reach allows. The memory and experience indexes are one `memory.Indexes` snapshot behind an atomic pointer, rebuilt one at a time (`rebuildMemoryIndex`) after every successful conclude.
 
@@ -220,7 +220,12 @@ Brief text is always CDATA (`contracts/project_brief.go`), so newlines stay read
 
 **Clients.** The TUI shows recall under the message, `󰧑 project brief updated · rev N` for an update, and a learning job block (kind, observed, context, why, hint, related, similar memories, brief rev). `/report` shows the same as labelled "added by the harness" blocks; the REPL history prints one line each.
 
-**Not yet:** a memory already injected in this session can be injected again (task N6).
+**Next: do not inject a memory twice (N6).** Auto-injection can put the same memory under several messages of one session, which spends context on text the model already has and takes the place of a new memory (at most 3 per message).
+
+- Held = the memories in the `MemoryRecall` blocks and `recall_memories` results of the session's current context. After a compaction, only what is still in the context counts.
+- Recall gets the held ids and skips them before the limit is applied, so the next best memory takes the place.
+- A memory whose text changed since it was injected is injected again.
+- `recall_memories` is an explicit request, so it still returns held memories.
 
 ## 7. Main-agent tools
 
@@ -245,7 +250,7 @@ learn_from_experience({
 ```
 
 - Each text field ≤ 600 chars. Nothing else from the parent conversation is attached.
-- HITL: `HumanPolicy` by default.
+- HITL: always asks; no custom policy can change it (8.7).
 - One learning job per parent at a time; a second is refused with "a learning job is already running for this session". Only an active interactive session can start one.
 - The parent waits like for a foreground sidecar: the engine answers `delegation_conformation` with the child id, the parent adds it to its foreground ids, and `WaitForChildren` publishes the result.
 
@@ -254,8 +259,9 @@ learn_from_experience({
 ### 8.1 Agent kind and wiring
 
 - `contracts.ExperienceLoopAgent`, started by `createLearningSession` (`engine/learning.go`) on the parent's provider and model, with the parent's project and cwd. 30 turns, no compaction, no persona.
+- Its learning mode (9.4) is saved in the session meta as `learning_mode` and picks the HITL policy (8.7), for a new loop and for a reopened one.
 - **Session side** (`memory.Stager`, built in `NewSession`): holds only the draft, the current impacts, whether the job concluded, and the outcome — like a git staging area.
-  - `current_staged_learnings` is answered locally from `Stager.Staged()`.
+  - `current_staged_learnings` and `clear_staged_learnings` are answered locally, by `Stager.Staged()` and `Stager.Clear()`.
   - Every other learning tool: `Stager.Request(tc)` → `learning_request` over `aeComms` with the tool call and the draft → wait for `learning_result` with `ReplyFor == tc.ID` → `Stager.Record(answer)`.
   - `Request` refuses everything after conclude ("the learning job is concluded; reply in one sentence and stop"), and refuses conclude while the staged experience is cited by no memory.
 - **Engine side** (`AEHandleServeLearningRequest`, one goroutine per request): serves only open `experience_loop` sessions, builds a fresh `memory.DraftEditor(store, indexes, project, draft)` per request, runs one method per tool, and answers `{output, draft, impacts, outcome}`. Each tool runs under `RunBounded`: 5 s, or 1 min for conclude, which then rebuilds the indexes and pushes brief updates. `RunBounded` cannot interrupt a running `store.Apply`, which is why conclude gets a minute.
@@ -275,7 +281,7 @@ The model reads it as `<learning_job><kind/><observed/><context/><why_it_matters
 
 ### 8.3 Tools
 
-| Tool | HITL | Does |
+| Tool | HITL (guided, 8.7) | Does |
 |---|---|---|
 | `search_similar_memories(query, limit 1–5)` | allow | semantic search over every project (5.2): id, title, scope |
 | `search_similar_experiences(query, limit 1–5)` | allow | semantic search over every experience (5.2): id, summary |
@@ -283,6 +289,7 @@ The model reads it as `<learning_job><kind/><observed/><context/><why_it_matters
 | `info_experience(id)` | allow | summary, keywords, body, citing memories |
 | `get_project_brief(project_id?)` | allow | the brief as staged or stored, with revision and sources |
 | `current_staged_learnings` | allow | the whole draft and its open impacts (answered in the session) |
+| `clear_staged_learnings` | allow | empties the draft and its impacts, keeps the correction count; refused once concluded (answered in the session) |
 | `add_experience` | human | stage this job's experience |
 | `delete_experience(id, reason)` | human | |
 | `add_memory` | human | `scope`, fields of 2.1, `generalizes` ≤ 2 |
@@ -338,21 +345,39 @@ memories:
 
 ### 8.7 HITL
 
-Every write and conclude asks the user (`auditor.ExperienceLoopPolicy`); reads are allowed. A decline returns to the loop as the tool's error with the user's reason. Canceling the parent's turn or closing it ends the loop without saving.
+The loop runs under one of two built-in policies (`auditor`), chosen by `hitlPolicyFor` from its learning mode. No mode, as in loops from before the modes, means guided. The user cannot change the policy of a loop.
 
-## 9. Self-learning (next)
+| Tool | `guided_learning` | `self_learning` |
+|---|---|---|
+| searches, reads, `current_staged_learnings`, `clear_staged_learnings` | allow | allow |
+| `add_experience`, `add_memory` (project or shared), `update_memory`, `conclude_learnings` | human | allow |
+| `delete_memory`, `delete_experience`, `update_project_brief` | human | human |
 
-Goal: like a person gaining experience — start supervised, earn independence subject by subject from the track record (not the model's confidence), lose it quickly when corrected. Today every staged write and every conclude asks the user (8.7), which is the right start but too many approvals per job to last.
+A decline returns to the loop as the tool's error with the user's reason, and counts as a correction (9.2). Canceling the parent's turn or closing it ends the loop without saving.
+
+`learn_from_experience`, which starts the loop, always asks: loading a custom policy skips any entry for it, so the tool falls back to `human`.
+
+## 9. Self-learning
+
+Goal: like a person gaining experience — start supervised, earn independence topic by topic from the track record (not the model's confidence), lose it quickly when corrected. Every topic starts in `guided_learning`, where each write asks the user. Once a topic has a clean record, the engine picks `self_learning` for it (9.4).
 
 The learning journal (9.2) records decisions. The user decides at `learn_from_experience` with Learn or Guidance (9.7).
 
-### 9.1 Subjects
+### 9.1 Topics
 
-**Start: group = project.** The track record is kept per project. The finer subjects below need `generalizes` links, and the real store has none yet (2026-12-26), so each memory would be its own subject and never collect enough decisions. The cost is that trust is broad: earned on one topic of a project, it covers the others. Split into subjects once links exist.
+A topic is not stored. Each new report finds its own: the lines of the project's learning journal whose `observed` text is close enough to the report's (radius neighbours, not a fixed K: with a fixed K a report on a new topic would borrow the record of the nearest unrelated one). § Mozannar et al., AAAI 2022 use the same shape: similar past cases decide, and with none the default applies.
 
-- A **subject** = a memory that other memories `generalize` to, plus those memories. A memory belongs to ≤ 2 subjects (it has ≤ 2 `generalizes` links; soft membership, § RAPTOR, Sarthi et al. 2024); a memory in none is its own subject.
-- No clustering by words: same-subject memories share few words (cosine 0.17 in the prototype), so k-means would split real subjects. Subjects are made by the loop through `generalizes` links, approved by the user.
-- Never stored: a decision's subject is derived when needed from the current `generalizes` links of the ids it touched.
+**Measure**: cosine of `blink-8M` vectors, which `go-potion` returns with length 1, so the dot product is the cosine. **Cutoff**: 0.50. Measured on 26 texts, 12 real reports and 14 written ones:
+
+| Cutoff | Same topic found | Related matched | Unrelated matched |
+|---|---|---|---|
+| 0.25 | 20/20 | 11/18 | 29/287 |
+| 0.40 | 12/20 | 5/18 | 4/287 |
+| 0.50 | 7/20 | 4/18 | 0/287 |
+
+- A same-topic pair scored above an unrelated one in 97.9% of cases with cosine, 92.6% with BM25 and 89.6% with BM25 coverage, so BM25 is not used here.
+- 0.50 is strict: about two thirds of same-topic pairs are missed. A missed clean job only means more asking; a missed correction is not seen by the gate.
+- The cutoff was chosen on the texts it was measured on. Measure again once the journal holds real lines: every `observed` is kept, so scores can be recomputed.
 
 ### 9.2 Signals the harness must record first
 
@@ -366,14 +391,14 @@ The learning journal (9.2) records decisions. The user decides at `learn_from_ex
 **Learning journal (built).** `objects/learning_journal/<project-uuid>.jsonl`, one file per project, newest line last, at most 100 lines: a write past the limit drops the oldest. Harness-read only; deleting it loses history, not memory. It is outside the memory commit: a failed journal write is logged and the memory stays saved.
 
 ```json
-{"ts":"…","outcome":"saved","session_id":"<loop>","corrections":2}
+{"ts":"…","outcome":"saved","mode":"guided_learning","session_id":"<loop>","corrections":2,"observed":"…"}
 {"ts":"…","outcome":"declined","session_id":"<parent>","corrections":0,"observed":"…","reason":"…"}
 ```
 
-- `saved`: written by the engine right after `conclude_learnings` saves. `corrections` counts the user's Deny and Deny With Reason inside the loop; their reasons are not stored.
+- `saved`: written by the engine right after `conclude_learnings` saves. `mode` comes from the loop's meta and `observed` from its report; without `observed` no later report could match the line. `corrections` counts the user's Deny and Deny With Reason inside the loop; their reasons are not stored.
 - `declined`: the user answered `learn_from_experience` with Guidance (9.7), so no loop ran. The parent session tells the engine with `learn_from_experience_declined`; `observed` comes from the report and `reason` is the guidance.
 - Nothing is written when a job stages nothing, runs out of turns, fails or is canceled before saving. The session records how it ended.
-- **Clean** = `saved` with 0 corrections; derived, not stored. It measures trust, not the quality of a memory: never rank memories by it. When `self_learning` exists, a `mode` field keeps unreviewed jobs from counting as clean.
+- **Clean** = `saved` with 0 corrections; derived, not stored. It measures trust, not the quality of a memory: never rank memories by it. A self-learning job counts like any other; `mode` only shows which jobs ran alone.
 
 **Usage log (not built).** `usage.jsonl`: `{ts, memory_id, session_id, event: injected|inspected}`.
 
@@ -383,59 +408,54 @@ The learning journal (9.2) records decisions. The user decides at `learn_from_ex
 session work
    │ main agent: learn_from_experience
    ▼
-engine gate (9.4) ── guided_learning ──► Learn or Guidance (9.7), no countdown
-   │ self_learning (phase ≥ 2) ──► 30 s countdown; ←/→ stops it and makes the job guided
+session asks the engine for the mode (9.4) and writes it into the call
+   │ guided_learning ──► Learn or Guidance (9.7), no countdown
+   │ self_learning   ──► same card with a 30 s countdown; ←/→ stops it and makes the job guided
    ▼
-experience_loop: LearningJob (+ past guidance on the similar memories)
+experience_loop under the policy of its mode (8.7)
    │ search → stage writes (store.Check, impacts)
    ▼
-conclude_learnings
-   │ self_learning ──► save, no approval; digest entry with undo
-   │ guided_learning ──► Approve saves; Deny / Deny With Reason goes back to the loop
+conclude_learnings ──► saved
    ▼
-learning journal ──► next gate answer and next LearningJob (past guidance)
+learning journal ──► next gate answer
 ```
 
-Every human decision improves the next job twice: the subject's record (autonomy) and past guidance (quality).
+### 9.4 The gate: guided or self learning (built)
 
-### 9.4 The gate: guided or self learning (phase ≥ 2)
+The engine decides once per report, before the approval is shown. Its inputs are the user's past decisions and text similarity, never the model's confidence.
 
-The engine decides the mode once, when `learn_from_experience` is called, before the approval is shown. Inputs are only the user's past decisions and similarity to stored memories, never the model's confidence.
+1. Take the project's journal lines on the same topic (9.1).
+2. Count back from the newest while a line is `saved` with 0 corrections. The first other line stops the count.
+3. Count / 20 ≥ 0.80, so **16 in a row**, gives `self_learning`. Anything else is `guided_learning`.
 
-1. **Familiar**: the similarity of the report to the closest memory of the session's project is above a cutoff; otherwise the report belongs to no group → guided. One best score, not a sum: a sum grows with the store, and unrelated reports passed it in the test.
-2. **Record**: Wilson lower bound (z = 1.645) of the project's clean jobs / (saved + declined + undone) in its learning journal ≥ 0.80. Computed: 5/5 → 0.65, 10/10 → 0.79, 15/15 → 0.85, 19/20 → 0.80, 20/20 → 0.88, 29/30 → 0.86. So ≈ 11 clean jobs in a row, or 19 clean out of 20.
-3. **Not demoted**: the project's latest journal line is a clean job.
+Dividing by a fixed window keeps a small group from passing: 1 clean job is 1/20. The three numbers are constants in `memory/self_learning.go`. The model missing or failing, an unreadable journal, or no answer within 5 s all mean guided.
 
-All three → `self_learning`; anything else → `guided_learning`. Only a clean job the user reviewed earns trust: an approval by countdown never counts.
+**Staying on.** Self-learning jobs extend the count, so a topic stays on until a Guidance or a correction on it. A wrong memory fixed later by another learning job does not turn it off.
 
-**The cutoff is open.** With `blink-8M`, related reports scored 0.20–0.37 and unrelated ones up to 0.25 (10 hand-written reports), so no value separates them yet. Phase 1 logs the similarity beside the user's decision and sets it from that.
+**No undo.** It would need a record of what each job saved, which the journal does not keep. Before a save the loop can drop its draft with `clear_staged_learnings`; after it, a new learning job has to update or delete the memory. An update replaces the old text, which is then lost.
 
-**Passing the mode.** The engine keeps its decision by tool call id and uses it when it creates the loop session. It never travels in the tool arguments: the model writes those.
+**Passing the mode.** The session sends `learning_mode_query` with `observed`, and writes the answer (`learning_mode_query_resp`) into the `mode` argument of the call it executes. `mode` is not in the tool schema and is overwritten every time, so the model cannot choose it. The chat history keeps the call as the model wrote it. From the call the mode reaches the engine, the loop's meta and the journal.
 
-**Countdown** (`self_learning` only). `performHITL` of the parent session waits 30 s for the user, then approves; it works with no client connected. The request carries the time left, so a client only draws it. ←/→ sends a hold that stops the timer; the job is then guided.
+**Countdown** (`self_learning` only, `session/learning_countdown.go`). The approval carries `expires_at`, 30 s ahead. The session approves it when the time is up, with or without a client. The `hold` decision clears `expires_at` and changes the mode to guided; every client then gets the same approval again.
 
-**What a self-learning job may save alone**: new project memories and the experience they cite. These ask, with no countdown, and wait for the user:
+### 9.5 Next steps for learning
 
-- updating a memory. A report that says the opposite of a memory looks as close to it as one that agrees (0.71 and 0.86 in the test), so similarity cannot protect stored rules;
-- writing or moving a memory to shared;
-- changing a brief;
-- deleting a memory or an experience: always an explicit human decision, until it has proven itself.
+**Past guidance without another tool call (N4).** Today a Guidance only helps the report it was given on. The harness should bring it back when a similar report comes:
 
-A new memory can still contradict an old one, so undo stays necessary. After the job, the learning journal records what it did.
+1. Before the approval, the session already asks the engine for the mode with `observed` (9.4). The same answer also carries the `reason` of the `declined` lines on the same topic (9.1), newest first.
+2. The session attaches it to the call it executes, as it does with `mode`: written by the harness, not in the tool schema, not in the chat history.
+3. The card shows it, and the loop reads it in its `LearningJob`.
 
-### 9.5 Phases
+The agent makes no extra call. Only Guidance has a text to bring back: the reasons of denials inside the loop are not stored. To settle when building it: how many to carry, and whether the main agent should see it too.
 
-| Phase | Behaviour | Exit |
-|---|---|---|
-| 0 | Every write and conclude asks. | logs of N1 in place |
-| 0.5 (now) | Learn or Guidance at `learn_from_experience` (9.7); every write and conclude still asks. | stable |
-| 1 (shadow) | Still asks; runs the gate at `learn_from_experience` and logs `similarity` and `would_auto`. | agreement ≥ 0.95 over ≥ 50 would-auto jobs |
-| 2 | `self_learning` with the countdown: a job adds project memories alone, everything else in 9.4 asks; ~1 in 10 still guided; next-session digest with undo (undo counts as a decline). | agreement holds |
-| 3 | Autonomy for updates too; groups finer than a project; subject-growth suggestions via HITL. | — |
+**Near-duplicates (N5).** A second memory for a stored rule splits its evidence and crowds recall. When `add_memory` stages a memory, compare it with the stored ones by `blink-8M` cosine and answer with the close ones, so the loop updates instead of adding.
 
-### 9.6 Asking the user for more turns
+- Starting cutoff: 0.9, the default of SemHash, the deduplication tool by the model's authors, which also uses `blink-8M`. § https://minish.ai/packages/semhash/deduplication/ They advise checking borderline pairs on one's own data.
+- Our data (9.1): the two real reports that were written twice scored 0.910 and 0.889, and every other pair 0.678 or less. So 0.9 would miss one of two; measure on memories before fixing the number.
+- Compare memory text with memory text. A report against a memory scored only 0.20–0.37 when related, so the cutoff does not hold there.
+- A match is a hint to open the memory, never an automatic merge: a report that said the opposite of a memory scored close to one that agreed (0.71 and 0.86).
 
-When an `experience_loop` reaches its turn limit with impacts open, ask the user in the parent: give it more turns, or stop (nothing is saved). The agent loop ends the session at `iter > MaxQ` today; an optional hook there can raise the limit. Check first how a child's approval reaches the user, because the question must appear in the parent the user is looking at.
+**More autonomy (N10).** For now deletes and briefs ask. Open them once self-learning has proven itself. Updates already run alone, so a wrong one replaces a stored rule without review; similarity cannot catch a contradiction.
 
 ### 9.7 Learn or Guidance (`learn_from_experience`, built)
 
@@ -457,7 +477,9 @@ There is no Deny and no Discard: a refusal without a reason teaches nothing. To 
 
 tab switches question; ⏎ goes to the second question, then sends; esc goes back to the buttons and keeps both answers. Typing and pasting stop at the limit. The composer draft is untouched. When rows are short the report is cut first (ctrl+g shows all of it in the transcript), then the question without focus becomes one line.
 
-**Checks.** `ResolveApproval` in the session refuses anything but `approve` or valid guidance for this tool, and the approval stays open. It joins the answers into the reason that the agent and the journal get:
+**Countdown.** In `self_learning` the title is `Learning in 24s`. ⏎ on Learn starts at once, still as self-learning. The seconds disappear only when the session confirms the hold, so a failed request never hides a running timer. A confirmed hold updates the same card and keeps typed guidance.
+
+**Checks.** `ResolveApproval` in the session refuses anything but `approve`, valid guidance, or `hold` during a countdown for this tool, and the approval stays open. It joins the answers into the reason that the agent and the journal get:
 
 ```
 What is wrong: …
@@ -466,13 +488,17 @@ What to understand instead: …
 
 Guidance followed by a saved report leaves two journal lines, `declined` and `saved`: the agent did need help.
 
-## 10. Lifecycle (next)
+## 10. Lifecycle: forgetting what is not used (next)
 
-Decide once real usage data exists (N1):
+**Why.** Like a person, memory should let go of what is never used. Without it the store only grows, and old memories compete with useful ones for the 3 places under a message. Relevance cannot be read from the memory itself, so its use has to be recorded first. That is what the usage log is for (N1, 9.2), and why N9 waits for it.
 
-- Memories are present or deleted. A `dormant` state (low usefulness from `usage.jsonl`, reachable only through explicit `recall_memories`) may be added.
-- "Forget this" from the user = a `delete_memory` through a learning job.
-- Growth: repeats add no experiences and uncited experiences are deleted at commit, so the store follows what memories cite, not how long the system has run.
+1. **Record (N1)**: `usage.jsonl` gets a line when a memory is injected, returned by `recall_memories`, or opened with `inspect_memory`. Opened says more than injected: injection only means that words matched.
+2. **Forget (N9)**: a memory not used for a long time becomes `dormant`. It is no longer injected, but `recall_memories` still finds it, and using it wakes it up.
+3. **Never delete by itself**: rarely needed is not the same as wrong. Deleting stays a `delete_memory` that asks, also when the user says "forget this".
+
+How long "a long time" is comes from real usage data, not a guess.
+
+Growth is already limited in one way: repeats add no experiences, and uncited experiences are deleted at commit.
 
 ## 11. Status and next tasks
 
@@ -482,27 +508,38 @@ Decide once real usage data exists (N1):
 - Projects for sessions; patch `000001`; new-session page.
 - Recall: BM25F, coverage gate, `generalizes` hop, injection as `MemoryRecall`; golden tests.
 - Main-agent tools: `recall_memories`, `inspect_memory`, `learn_from_experience`.
-- `experience_loop`: Stager + engine `DraftEditor` over `learning_request` / `learning_result`; 13 tools; harness id checks; impacts; conclude saves and rebuilds the indexes.
+- `experience_loop`: Stager + engine `DraftEditor` over `learning_request` / `learning_result`; 14 tools; harness id checks; impacts; conclude saves and rebuilds the indexes.
 - Saved report to the parent; brief updates pushed to running interactive sessions.
 - Typed `MemoryRecall`, `ProjectBriefUpdate`, `LearningJob`; `withHarnessBlocks`; CDATA briefs.
 - TUI, REPL and `/report` rendering of all of it.
 - Semantic search with `blink-8M` in every search an agent asks for (5.2).
+- Self-learning: learning journal, gate, two policies, countdown, `clear_staged_learnings` (8.7, 9).
 
 ### Next — in this order
 
 | # | Work | Why |
 |---|---|---|
-| N0 | Trial on real sessions (claude-cli and one API provider): a correction, recall in a new session, a brief change reaching an idle parent, an empty job, cancel mid-job, resume. Run `go test -race ./pkg/agent/...`. | everything below builds on how the model actually behaves |
-| N1 | Learning journal (9.2): built. Left: `usage.jsonl` | track record, guidance, lifecycle all need it |
-| N2 | Permanent store tests: rollback on a failed apply, recovery from a leftover `commit.json`, broken-store refusal | the commit path has only been checked by throwaway tests |
-| N3 | Phase 0.5, Learn / Guidance at `learn_from_experience` (9.7): built | the decision to learn belongs at the door, and every refusal carries a reason |
-| N4 | Past guidance: declines on the similar memories added to the `LearningJob` | each correction improves the next job |
-| N5 | Use `NearDuplicate`: mark near-duplicates in the `LearningJob` and the search results, and include them in full | avoids a second memory for a stored rule |
-| N6 | Do not re-inject a memory the session already holds: pass held ids to recall before the budget cut | saves context, keeps recall fresh |
-| N7 | More turns at the limit (9.6) | jobs with long cascades |
-| N8 | Phase 1 shadow autonomy (9.4, 9.5) | the first step of self-learning |
-| N9 | Lifecycle (10) | after N1 has data |
-| N10 | Phases 2–3: autonomous save, spot-checks, digest + undo, subject-growth suggestions | after N8 agrees |
+| N0 | Trial on real sessions: partly done. Tried live: learning jobs that save (v0.38.1), and the countdown and Guidance of self-learning. Left: a job that saves with the journal in place | the only step of self-learning that has not run live |
+| N1 | Usage log `usage.jsonl` (9.2, 10). The learning journal half is built | shows which memories are used, so unused ones can be forgotten (N9) |
+| N2 | Permanent store tests (below) | self-learning saves with nobody watching and has no undo, and the commit path has only been checked by throwaway tests |
+| N3 | Learn / Guidance at `learn_from_experience` (9.7): built | the decision to learn belongs at the door, and every refusal carries a reason |
+| N4 | Past guidance attached before the approval, without another tool call (9.5) | each Guidance improves the next job on that topic |
+| N5 | Near-duplicates by cosine when a memory is staged, starting at 0.9 (9.5) | avoids a second memory for a stored rule |
+| N6 | Do not inject a memory the session already holds (6) | saves context and leaves room for a new memory |
+| N7 | Dropped: asking the user for more turns | the limit of 30 turns is high enough |
+| N8 | Topic cutoff: partly done. 0.50 was measured on 26 texts (9.1); watch it and measure again on real journal lines | too low lets topics share a record, too high means self-learning never starts |
+| N9 | Forget unused memories (10) | after N1 has data |
+| N10 | More autonomy: deletes and briefs (9.5) | later, documented only |
+
+**How to test N2.** Every test uses a real store in a temporary folder and compares all its files, byte by byte, with a copy taken before.
+
+| Case | How | Expected |
+|---|---|---|
+| A write fails in the middle | make `objects/memories` read-only, then `Apply` an experience with a memory: the experience is written first, the memory fails | `Apply` returns an error, the files are as before, the next `Apply` works |
+| Crash in the middle | write `commit.json` with the before-images, do only the first k writes, reopen the store; repeat for every k, with adds, updates and deletes | the files are as before and `commit.json` is gone |
+| Crash after the last write | the same with every write done but `commit.json` still there | rolled back as well |
+| The rollback fails too | a store marked broken | writes are refused, reads work |
+| Damaged `commit.json`, or a path leaving the store | open the store | it refuses to open and changes nothing |
 
 Known quirks to fix along the way: foreground tool messages are appended after the dispatch loop, so they can come out of tool_calls order; `pkg/agent/memory/skills.go` still refers to the deleted `doc.go`.
 
@@ -512,10 +549,11 @@ Known quirks to fix along the way: foreground tool messages are appended after t
 - On-disk derived index cache (only if startup load gets slow).
 - Multi-process safeguards (a single infaiw process is assumed).
 - Secret scan of reports and drafts.
-- Memory poisoning beyond v1: today relies on always-HITL and reference-data framing; phase 2 autonomy covers only jobs that change no memory text.
+- Memory poisoning beyond v1: relies on HITL and reference-data framing. A self-learning job adds and updates project and shared memories without review; deletes and briefs ask.
 
 ## Changes
 
+- 2026-12-28 (self-learning built): the gate compares a report with the learning journal instead of stored memories, per topic at cosine 0.50, and needs 16 clean jobs in a row; the Wilson bound, the three checks and the phases are gone (9.1, 9.4, 9.5). Two loop policies by mode, saved in the session meta (8.7). A self-learning job may also add shared memories and update stored ones alone. Undo is dropped; `clear_staged_learnings` empties a draft. `saved` lines gain `mode` and `observed` (9.2). `mode` now travels in the arguments of `learn_from_experience`, always overwritten by the harness. 30 s countdown with `hold` (9.4, 9.7). Custom policies can no longer change `learn_from_experience`. Next steps decided: the usage log exists so that unused memories can be forgotten (10), past guidance comes back without a tool call and near-duplicates use cosine (9.5), a held memory is not injected twice (6), and asking for more turns is dropped (9.6 removed).
 - 2026-12-27 (Learn or Guidance): `learn_from_experience` offers Learn and Guidance, two questions limited to 150 and 250 characters (9.7). The guardian approval at `conclude_learnings` is dropped with its policy, view, four-field form and Discard: concluding is execution, so the loop keeps Approve / Deny / Deny With Reason. N3 updated.
 - 2026-12-26 (learning journal): `learning.jsonl` is now one file per project under `objects/learning_journal/`, at most 100 lines, with two outcomes, `saved` (with `corrections`) and `declined` (9.2). Trust comes from clean jobs (9.4). Dropped: the memory ids, `decided_by`, `touched_ids`, `guidances`, `gate`, the other outcomes and the in-memory indexes.
 - 2026-12-26 (semantic search, two learning modes): `blink-8M` replaces BM25 in `NewLearningJob`, both loop searches and `recall_memories`; BM25 stays for auto-injection and as the fallback (5.2). Self-learning is redesigned (9.1–9.5, 9.7): the engine picks `guided_learning` or `self_learning` once, at `learn_from_experience`, with a 30 s countdown there and none at conclude; group = project to start; a self-learning job only adds project memories alone. The TF-IDF support mass is gone; the similarity cutoff is left to shadow data.
