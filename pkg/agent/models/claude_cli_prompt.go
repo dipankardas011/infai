@@ -9,9 +9,7 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
 )
 
-const claudeNativeToolsDisabled = "The native tool channel is disabled. " +
-	"Do not emit native tool calls: they fail with \"No such tool available\". " +
-	"Every action must be requested in the tool_calls array of the output object; leave it empty when no tool is needed."
+const claudeNativeToolsDisabled = "Submit your final response through the StructuredOutput tool, not as plain text or a JSON code block. Do not invoke any other tool directly. Represent requested actions as entries in tool_calls for infai to handle; leave the array empty when no action is needed."
 
 func claudeSystemPrompt(messages []contracts.ChatMessage) string {
 	var parts []string

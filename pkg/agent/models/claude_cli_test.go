@@ -801,3 +801,26 @@ func TestClaudeStreamedContentIsNotRepeated(t *testing.T) {
 		}
 	}
 }
+
+func TestClaudeStreamRejectsToolCallsInTextWithoutEchoingThem(t *testing.T) {
+	const payload = `{"content":null,"tool_calls":[{"name":"read","input":{"path":"example-private-path"}}]}`
+	for _, text := range []string{payload, "Checking first.\n```json\n" + payload + "\n```"} {
+		encoded, err := json.Marshal(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream := fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"text","text":%s}]}}
+{"type":"result","subtype":"success","result":%s}`, encoded, encoded)
+		_, allowed, err := claudeToolSchema(testClaudeTools())
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := decodeClaudeStream(context.Background(), strings.NewReader(stream), nil, allowed, nil)
+		if err == nil || !strings.Contains(err.Error(), "no structured output") {
+			t.Fatal("expected the missing structured output error")
+		}
+		if result.Output != nil || result.NativeTool != nil || strings.Contains(err.Error(), "example-private-path") {
+			t.Fatal("unvalidated tool text was accepted or echoed")
+		}
+	}
+}
