@@ -3,7 +3,6 @@ package evals
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -14,14 +13,27 @@ const (
 	// evalReasonLimit caps how much of what the script printed reaches the model:
 	// a failing build or test run can print megabytes, and this message lands in
 	// the sidecar's own context.
-	evalReasonLimit    = 2000
-	defaultEvalTimeout = 10 * time.Minute
+	evalReasonLimit           = 2000
+	defaultEvalTimeout        = 10 * time.Minute
+	maxSameAcceptanceFailures = 3
 )
 
-// NewEvalScriptHandler runs a sidecar's acceptance check. The check is graded on
-// its exit status alone, but a failure is only useful to the agent that wrote it
-// if it says why, so the handler returns what the script printed.
+type NonRecoverableEvalErr struct {
+	failure error
+}
+
+func (e *NonRecoverableEvalErr) Error() string {
+	return fmt.Sprintf("acceptance script failed %d times in a row with the same output, so the loop stopped before its turn budget ran out: %s", maxSameAcceptanceFailures, e.failure)
+}
+
+func (e *NonRecoverableEvalErr) Unwrap() error { return e.failure }
+
+// NewEvalScriptHandler runs a sidecar's acceptance check and tracks repeated
+// failures for that handler. Call the returned function serially.
 func NewEvalScriptHandler(cwd string, evalScript string) func(context.Context) error {
+	var lastFailure string
+	var failureStreak int
+
 	return func(ctx context.Context) error {
 		timeoutCause := fmt.Errorf("evaluation timed out after %s", defaultEvalTimeout)
 		ctx, cancel := context.WithTimeoutCause(ctx, defaultEvalTimeout, timeoutCause)
@@ -37,16 +49,35 @@ func NewEvalScriptHandler(cwd string, evalScript string) func(context.Context) e
 		cmd.Stderr = &stderr
 		cmd.Stdout = &stdout
 
-		if err := cmd.Run(); err != nil {
-			if cause := context.Cause(ctx); cause != nil {
-				if errors.Is(cause, timeoutCause) {
-					return timeoutCause
-				}
-				return cause
-			}
-			return fmt.Errorf("evaluation failed: %s", failureReason(err, stderr.String(), stdout.String()))
+		runErr := cmd.Run()
+
+		var failure error
+		cause := context.Cause(ctx)
+
+		switch {
+		case cause != nil && cause != timeoutCause:
+			return cause // Canceled attempts are not graded.
+		case runErr == nil:
+			lastFailure = ""
+			failureStreak = 0
+			return nil
+		case cause == timeoutCause:
+			failure = timeoutCause
+		default:
+			failure = fmt.Errorf("evaluation failed: %s", failureReason(runErr, stderr.String(), stdout.String()))
 		}
-		return nil
+
+		if message := failure.Error(); message != lastFailure {
+			lastFailure = message
+			failureStreak = 1
+		} else {
+			failureStreak++
+		}
+
+		if failureStreak >= maxSameAcceptanceFailures {
+			return &NonRecoverableEvalErr{failure: failure}
+		}
+		return failure
 	}
 }
 
