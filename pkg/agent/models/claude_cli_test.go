@@ -824,3 +824,21 @@ func TestClaudeStreamRejectsToolCallsInTextWithoutEchoingThem(t *testing.T) {
 		}
 	}
 }
+
+func TestClaudeToolSchemaDoesNotCapCallsAtTheToolCount(t *testing.T) {
+	schema, _, err := claudeToolSchema(testClaudeTools())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Properties struct {
+			ToolCalls map[string]any `json:"tool_calls"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(schema), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if limit, ok := decoded.Properties.ToolCalls["maxItems"]; ok {
+		t.Fatalf("maxItems = %v; one tool may be called more than once in a reply", limit)
+	}
+}

@@ -45,15 +45,15 @@ func claudeToolSchema(tools []contracts.Tool) (string, claudeTools, error) {
 		})
 	}
 
-	items := any(false)
+	toolCalls := map[string]any{"type": "array", "items": false, "maxItems": 0}
 	if len(variants) > 0 {
-		items = map[string]any{"oneOf": variants}
+		toolCalls = map[string]any{"type": "array", "items": map[string]any{"oneOf": variants}}
 	}
 	schema := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
 			"content":    map[string]any{"type": []string{"string", "null"}},
-			"tool_calls": map[string]any{"type": "array", "items": items, "maxItems": len(variants)},
+			"tool_calls": toolCalls,
 		},
 		"required":             []string{"content", "tool_calls"},
 		"additionalProperties": false,
