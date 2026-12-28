@@ -842,3 +842,25 @@ func TestClaudeToolSchemaDoesNotCapCallsAtTheToolCount(t *testing.T) {
 		t.Fatalf("maxItems = %v; one tool may be called more than once in a reply", limit)
 	}
 }
+
+// Claude Code silently drops a schema it cannot compile, so nothing outside the
+// portable keywords may reach it.
+func TestClaudeToolSchemaIsPortable(t *testing.T) {
+	params := `{"$schema":"https://json-schema.org/draft/2020-12/schema","x-vendor":true,"type":"object",
+		"$defs":{"ID":{"type":"string","example":"A"},"Node":{"type":"object","properties":{"next":{"$ref":"#/$defs/Node"}}}},
+		"properties":{"example":{"$ref":"#/$defs/ID","description":"kept"},"tree":{"$ref":"#/$defs/Node"},
+			"list":{"type":"array","items":{"type":"string","markdownDescription":"d"}}},"required":["example"]}`
+	schema, _, err := claudeToolSchema([]contracts.Tool{{Name: "lookup", Parameters: json.RawMessage(params)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, banned := range []string{"$schema", "x-vendor", "$defs", "$ref", `"example":"A"`, "markdownDescription"} {
+		if strings.Contains(schema, banned) {
+			t.Errorf("schema still carries %q: %s", banned, schema)
+		}
+	}
+	// The property named "example" survives with its reference inlined.
+	if want := `"example":{"description":"kept","type":"string"}`; !strings.Contains(schema, want) {
+		t.Errorf("missing %s in %s", want, schema)
+	}
+}
