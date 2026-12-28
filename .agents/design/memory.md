@@ -251,7 +251,7 @@ learn_from_experience({
 
 - Each text field ≤ 600 chars. Nothing else from the parent conversation is attached.
 - HITL: always asks; no custom policy can change it (8.7).
-- One learning job per parent at a time; a second is refused with "a learning job is already running for this session". Only an active interactive session can start one.
+- Only an active interactive session can start a learning job. The engine does not limit how many a session runs (#83); the system prompt tells the agent to handle one experience at a time.
 - The parent waits like for a foreground sidecar: the engine answers `delegation_conformation` with the child id, the parent adds it to its foreground ids, and `WaitForChildren` publishes the result.
 
 ## 8. `experience_loop`
