@@ -115,7 +115,7 @@ func SelfLearningPolicy() *HITLPolicy {
 
 			// NOTE: as we gain confidence with how the self learning is moving we can give it more and more autonomous cap.
 			contracts.AddMemoryTool:          AllowPolicy,
-			contracts.UpdateMemoryTool:       AllowPolicy,
+			contracts.UpdateMemoryTool:       HumanPolicy,
 			contracts.AddExperienceTool:      AllowPolicy,
 			contracts.ConcludeLearningsTool:  AllowPolicy,
 			contracts.UpdateProjectBriefTool: HumanPolicy,

@@ -350,8 +350,8 @@ The loop runs under one of two built-in policies (`auditor`), chosen by `hitlPol
 | Tool | `guided_learning` | `self_learning` |
 |---|---|---|
 | searches, reads, `current_staged_learnings`, `clear_staged_learnings` | allow | allow |
-| `add_experience`, `add_memory` (project or shared), `update_memory`, `conclude_learnings` | human | allow |
-| `delete_memory`, `delete_experience`, `update_project_brief` | human | human |
+| `add_experience`, `add_memory` (project or shared), `conclude_learnings` | human | allow |
+| `update_memory`, `delete_memory`, `delete_experience`, `update_project_brief` | human | human |
 
 A decline returns to the loop as the tool's error with the user's reason, and counts as a correction (9.2). Canceling the parent's turn or closing it ends the loop without saving.
 
@@ -455,7 +455,7 @@ The agent makes no extra call. Only Guidance has a text to bring back: the reaso
 - Compare memory text with memory text. A report against a memory scored only 0.20–0.37 when related, so the cutoff does not hold there.
 - A match is a hint to open the memory, never an automatic merge: a report that said the opposite of a memory scored close to one that agreed (0.71 and 0.86).
 
-**More autonomy (N10).** For now deletes and briefs ask. Open them once self-learning has proven itself. Updates already run alone, so a wrong one replaces a stored rule without review; similarity cannot catch a contradiction.
+**More autonomy (N10).** For now updates, deletes and briefs ask. Open them once self-learning has proven itself. An update replaces a stored rule and cannot be undone, and similarity cannot catch a contradiction.
 
 ### 9.7 Learn or Guidance (`learn_from_experience`, built)
 
@@ -529,7 +529,7 @@ Growth is already limited in one way: repeats add no experiences, and uncited ex
 | N7 | Dropped: asking the user for more turns | the limit of 30 turns is high enough |
 | N8 | Topic cutoff: partly done. 0.50 was measured on 26 texts (9.1); watch it and measure again on real journal lines | too low lets topics share a record, too high means self-learning never starts |
 | N9 | Forget unused memories (10) | after N1 has data |
-| N10 | More autonomy: deletes and briefs (9.5) | later, documented only |
+| N10 | More autonomy: updates, deletes and briefs (9.5) | later, documented only |
 
 **How N2 is tested.** Every test uses a real store in a temporary folder and compares all its files, byte by byte, with a copy taken before.
 
@@ -549,11 +549,11 @@ Known quirks to fix along the way: foreground tool messages are appended after t
 - On-disk derived index cache (only if startup load gets slow).
 - Multi-process safeguards (a single infaiw process is assumed).
 - Secret scan of reports and drafts.
-- Memory poisoning beyond v1: relies on HITL and reference-data framing. A self-learning job adds and updates project and shared memories without review; deletes and briefs ask.
+- Memory poisoning beyond v1: relies on HITL and reference-data framing. A self-learning job adds project and shared memories without review; updates, deletes and briefs ask.
 
 ## Changes
 
-- 2026-12-28 (self-learning built): the gate compares a report with the learning journal instead of stored memories, per topic at cosine 0.50, and needs 16 clean jobs in a row; the Wilson bound, the three checks and the phases are gone (9.1, 9.4, 9.5). Two loop policies by mode, saved in the session meta (8.7). A self-learning job may also add shared memories and update stored ones alone. Undo is dropped; `clear_staged_learnings` empties a draft. `saved` lines gain `mode` and `observed` (9.2). `mode` now travels in the arguments of `learn_from_experience`, always overwritten by the harness. 30 s countdown with `hold` (9.4, 9.7). Custom policies can no longer change `learn_from_experience`. Next steps decided: the usage log exists so that unused memories can be forgotten (10), past guidance comes back without a tool call and near-duplicates use cosine (9.5), a held memory is not injected twice (6), and asking for more turns is dropped (9.6 removed).
+- 2026-12-28 (self-learning built): the gate compares a report with the learning journal instead of stored memories, per topic at cosine 0.50, and needs 16 clean jobs in a row; the Wilson bound, the three checks and the phases are gone (9.1, 9.4, 9.5). Two loop policies by mode, saved in the session meta (8.7). A self-learning job may also add shared memories alone; updating a stored one asks. Undo is dropped; `clear_staged_learnings` empties a draft. `saved` lines gain `mode` and `observed` (9.2). `mode` now travels in the arguments of `learn_from_experience`, always overwritten by the harness. 30 s countdown with `hold` (9.4, 9.7). Custom policies can no longer change `learn_from_experience`. Next steps decided: the usage log exists so that unused memories can be forgotten (10), past guidance comes back without a tool call and near-duplicates use cosine (9.5), a held memory is not injected twice (6), and asking for more turns is dropped (9.6 removed).
 - 2026-12-27 (Learn or Guidance): `learn_from_experience` offers Learn and Guidance, two questions limited to 150 and 250 characters (9.7). The guardian approval at `conclude_learnings` is dropped with its policy, view, four-field form and Discard: concluding is execution, so the loop keeps Approve / Deny / Deny With Reason. N3 updated.
 - 2026-12-26 (learning journal): `learning.jsonl` is now one file per project under `objects/learning_journal/`, at most 100 lines, with two outcomes, `saved` (with `corrections`) and `declined` (9.2). Trust comes from clean jobs (9.4). Dropped: the memory ids, `decided_by`, `touched_ids`, `guidances`, `gate`, the other outcomes and the in-memory indexes.
 - 2026-12-26 (semantic search, two learning modes): `blink-8M` replaces BM25 in `NewLearningJob`, both loop searches and `recall_memories`; BM25 stays for auto-injection and as the fallback (5.2). Self-learning is redesigned (9.1–9.5, 9.7): the engine picks `guided_learning` or `self_learning` once, at `learn_from_experience`, with a 30 s countdown there and none at conclude; group = project to start; a self-learning job only adds project memories alone. The TF-IDF support mass is gone; the similarity cutoff is left to shadow data.
