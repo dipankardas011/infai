@@ -521,7 +521,7 @@ Growth is already limited in one way: repeats add no experiences, and uncited ex
 |---|---|---|
 | N0 | Trial on real sessions: partly done. Tried live: learning jobs that save (v0.38.1), and the countdown and Guidance of self-learning. Left: a job that saves with the journal in place | the only step of self-learning that has not run live |
 | N1 | Usage log `usage.jsonl` (9.2, 10). The learning journal half is built | shows which memories are used, so unused ones can be forgotten (N9) |
-| N2 | Permanent store tests (below) | self-learning saves with nobody watching and has no undo, and the commit path has only been checked by throwaway tests |
+| N2 | Permanent store tests (below): built, `pkg/agent/store/memory_commit_test.go` | self-learning saves with nobody watching and has no undo |
 | N3 | Learn / Guidance at `learn_from_experience` (9.7): built | the decision to learn belongs at the door, and every refusal carries a reason |
 | N4 | Past guidance attached before the approval, without another tool call (9.5) | each Guidance improves the next job on that topic |
 | N5 | Near-duplicates by cosine when a memory is staged, starting at 0.9 (9.5) | avoids a second memory for a stored rule |
@@ -531,14 +531,14 @@ Growth is already limited in one way: repeats add no experiences, and uncited ex
 | N9 | Forget unused memories (10) | after N1 has data |
 | N10 | More autonomy: deletes and briefs (9.5) | later, documented only |
 
-**How to test N2.** Every test uses a real store in a temporary folder and compares all its files, byte by byte, with a copy taken before.
+**How N2 is tested.** Every test uses a real store in a temporary folder and compares all its files, byte by byte, with a copy taken before.
 
 | Case | How | Expected |
 |---|---|---|
-| A write fails in the middle | make `objects/memories` read-only, then `Apply` an experience with a memory: the experience is written first, the memory fails | `Apply` returns an error, the files are as before, the next `Apply` works |
+| A write fails | make one folder read-only, then `Apply`: the journal, the first, the second or the last write fails | `Apply` returns an error, the files are as before, the next `Apply` works |
 | Crash in the middle | write `commit.json` with the before-images, do only the first k writes, reopen the store; repeat for every k, with adds, updates and deletes | the files are as before and `commit.json` is gone |
 | Crash after the last write | the same with every write done but `commit.json` still there | rolled back as well |
-| The rollback fails too | a store marked broken | writes are refused, reads work |
+| The rollback fails too | make the folder read-only before the rollback | writes are refused, reads work, a restart repairs the store |
 | Damaged `commit.json`, or a path leaving the store | open the store | it refuses to open and changes nothing |
 
 Known quirks to fix along the way: foreground tool messages are appended after the dispatch loop, so they can come out of tool_calls order; `pkg/agent/memory/skills.go` still refers to the deleted `doc.go`.
