@@ -117,6 +117,11 @@ func ExperienceLoopTools() []contracts.Tool {
 			Parameters:  contracts.ToolParameterObjectSchema(nil, nil),
 		},
 		{
+			Name:        string(contracts.ClearStagedLearningsTool),
+			Description: "Discard everything staged and start the draft again; saved memories are untouched.",
+			Parameters:  contracts.ToolParameterObjectSchema(nil, nil),
+		},
+		{
 			Name:        string(contracts.AddMemoryTool),
 			Description: "Stage a new rule: when X prefer Y unless Z.",
 			Parameters: contracts.ToolParameterObjectSchema(map[string]any{
@@ -287,7 +292,7 @@ func ExperienceLoopTools() []contracts.Tool {
 func LearnFromExperienceTool() contracts.Tool {
 	return contracts.Tool{
 		Name:        string(contracts.LearnFromExperienceTool),
-		Description: "Record something this session learned so a future session acts differently. A separate learning job runs on this report alone — it sees nothing else from this conversation — and asks the user before anything is saved.",
+		Description: "Record something this session learned so a future session acts differently. It should be worth saving. A separate learning job runs on this report alone — it sees nothing else from this conversation. When the user answers with guidance.",
 		Parameters: contracts.ToolParameterObjectSchema(map[string]any{
 			"kind": map[string]any{
 				"type": "string",
@@ -496,6 +501,11 @@ func ParseUpdateProjectBrief(tc contracts.ToolCall) (contracts.ProjectBriefEdit,
 
 func ParseCurrentStaged(tc contracts.ToolCall) error {
 	_, err := contracts.DecodeToolArguments[struct{}](contracts.CurrentStagedLearningsTool, tc)
+	return err
+}
+
+func ParseClearStaged(tc contracts.ToolCall) error {
+	_, err := contracts.DecodeToolArguments[struct{}](contracts.ClearStagedLearningsTool, tc)
 	return err
 }
 

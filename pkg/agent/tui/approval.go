@@ -19,6 +19,7 @@ import (
 	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
+	"github.com/google/uuid"
 )
 
 // handleApprovalKey routes a key to a pending decision. It reports whether it
@@ -44,7 +45,7 @@ func (m *chatModel) handleApprovalKey(key string) (tea.Model, tea.Cmd, bool) {
 			m.composer.SetValue(m.approvalDraft)
 			m.composer.CursorEnd()
 			m.approvalDraft = ""
-			return m, m.resolveApproval(string(contracts.ApprovalDenyWithReason), reason), true
+			return m, m.resolveApproval(contracts.ApprovalConclusion{Decision: contracts.ApprovalDenyWithReason, Reason: reason}), true
 		}
 		return m, nil, false
 	}
@@ -54,11 +55,14 @@ func (m *chatModel) handleApprovalKey(key string) (tea.Model, tea.Cmd, bool) {
 	case "right":
 		return m, m.moveApprovalChoice(1), true
 	case "enter":
-		choice := approvalChoices[m.approvalChoice]
-		if choice.decision == string(contracts.ApprovalDenyWithReason) {
+		choice := choicesFor(m.approval)[m.approvalChoice]
+		if choice.decision == contracts.ApprovalDenyWithReason {
+			if isLearningApproval(m.approval) {
+				return m, m.openGuidance(), true
+			}
 			return m, m.typeApprovalReason(), true
 		}
-		return m, m.resolveApproval(choice.decision, ""), true
+		return m, m.resolveApproval(contracts.ApprovalConclusion{Decision: choice.decision}), true
 	case "ctrl+g":
 		m.approvalShown = !m.approvalShown
 		m.refreshTranscript(true)
@@ -73,7 +77,7 @@ func (m *chatModel) handleApprovalKey(key string) (tea.Model, tea.Cmd, bool) {
 // approvalChoice is one answer the band offers: what the server is told, what
 // the button says, and the tint that says which answer it is.
 type approvalChoice struct {
-	decision string
+	decision contracts.ApprovalDecision
 	label    string
 	tint     color.Color
 }
@@ -82,18 +86,34 @@ type approvalChoice struct {
 // are one per answer so the row reads the same on every decision: go, stop, and
 // stop with a note.
 var approvalChoices = []approvalChoice{
-	{decision: string(contracts.ApprovalApprove), label: "Approve", tint: everforest.Green},
-	{decision: string(contracts.ApprovalDeny), label: "Deny", tint: everforest.Red},
-	{decision: string(contracts.ApprovalDenyWithReason), label: "Deny With Reason", tint: everforest.Orange},
+	{decision: contracts.ApprovalApprove, label: "Approve", tint: everforest.Green},
+	{decision: contracts.ApprovalDeny, label: "Deny", tint: everforest.Red},
+	{decision: contracts.ApprovalDenyWithReason, label: "Deny With Reason", tint: everforest.Orange},
+}
+
+var learningChoices = []approvalChoice{
+	{decision: contracts.ApprovalApprove, label: "Learn", tint: everforest.Green},
+	{decision: contracts.ApprovalDenyWithReason, label: "Guidance", tint: everforest.Orange},
+}
+
+func isLearningApproval(approval *Approval) bool {
+	return approval != nil && approval.ToolCall != nil && approval.ToolCall.Function.Name == contracts.LearnFromExperienceTool
+}
+
+func choicesFor(approval *Approval) []approvalChoice {
+	if isLearningApproval(approval) {
+		return learningChoices
+	}
+	return approvalChoices
 }
 
 // moveApprovalChoice walks the selection by one button and stops at the ends:
 // the row is short enough to read at a glance, so a selection that wrapped would
 // only move work that is already done.
 func (m *chatModel) moveApprovalChoice(delta int) tea.Cmd {
-	m.approvalChoice = max(0, min(m.approvalChoice+delta, len(approvalChoices)-1))
+	m.approvalChoice = max(0, min(m.approvalChoice+delta, len(choicesFor(m.approval))-1))
 	m.reflow()
-	return nil
+	return m.holdLearningCountdown()
 }
 
 // typeApprovalReason hands the composer to the reason, keeping the draft that
@@ -108,7 +128,7 @@ func (m *chatModel) typeApprovalReason() tea.Cmd {
 }
 
 // resolveApproval answers the pending decision; tool results retain denials and reasons.
-func (m *chatModel) resolveApproval(decision, reason string) tea.Cmd {
+func (m *chatModel) resolveApproval(conclusion contracts.ApprovalConclusion) tea.Cmd {
 	approval := m.approval
 	if approval == nil {
 		return nil
@@ -121,14 +141,20 @@ func (m *chatModel) resolveApproval(decision, reason string) tea.Cmd {
 	m.refreshComposerState()
 	m.refreshTranscript(true)
 	m.reflow()
-	return resolveApprovalCmd(m.ctx, m.client, approval, decision, reason)
+	return resolveApprovalCmd(m.ctx, m.client, approval, conclusion)
 }
 
 // showApproval records the pending human decision. It is a reserved block in the
 // bottom stack rather than a dialog, so the transcript stays readable while the
 // decision is being made.
 func (m *chatModel) showApproval(approval *Approval) {
+	if m.approval != nil && approval.ID != uuid.Nil && m.approval.ID == approval.ID {
+		m.approval = approval
+		m.reflow()
+		return
+	}
 	m.approval = approval
+	m.guidance = nil
 	m.approvalShown = false
 	m.approvalChoice = 0
 	m.approvalReason = false
@@ -191,6 +217,9 @@ func (m *chatModel) hitlView() string {
 	if m.approval == nil {
 		return ""
 	}
+	if isLearningApproval(m.approval) {
+		return m.learningCard()
+	}
 	band := m.styles.hitl
 	name, preview := approvalSubject(m.approval)
 	head := m.styles.hitlFlag.Render(" ⚑ ") + m.styles.hitlName.Render(name)
@@ -199,7 +228,7 @@ func (m *chatModel) hitlView() string {
 		first += band.Render("  ") + m.styles.hitlBody.Render(truncateLine(preview, room))
 	}
 
-	second := m.approvalButtons()
+	second := band.Render("   ") + m.approvalButtons(band)
 	if m.approvalReason {
 		// The composer is taking the reason, so the buttons are not live; the row
 		// names the mode instead of offering buttons that would only take a click
@@ -226,10 +255,9 @@ func (m *chatModel) hitlView() string {
 // its own tint, so the row says which answer is which; the chosen one is filled
 // with that tint, and the rest are dark cells on the band, so the row also says
 // which answer enter would take.
-func (m *chatModel) approvalButtons() string {
-	band := m.styles.hitl
-	row := band.Render("   ")
-	for i, choice := range approvalChoices {
+func (m *chatModel) approvalButtons(band lipgloss.Style) string {
+	row := ""
+	for i, choice := range choicesFor(m.approval) {
 		if i > 0 {
 			row += band.Render(" ")
 		}
@@ -441,12 +469,12 @@ func (m *chatModel) handleApprovalUpdate(update ApprovalUpdate) {
 	m.clearApproval()
 }
 
-func resolveApprovalCmd(ctx context.Context, client Client, approval *Approval, decision, reason string) tea.Cmd {
+func resolveApprovalCmd(ctx context.Context, client Client, approval *Approval, conclusion contracts.ApprovalConclusion) tea.Cmd {
 	return func() tea.Msg {
 		if approval == nil {
 			return approvalResolvedMsg{err: errors.New("approval is unavailable")}
 		}
-		return approvalResolvedMsg{err: client.ResolveApproval(ctx, *approval, decision, reason)}
+		return approvalResolvedMsg{err: client.ResolveApproval(ctx, *approval, conclusion)}
 	}
 }
 

@@ -93,9 +93,9 @@ func (s *InfaiAgentSession) ManualCompactChat(ctx context.Context) error {
 		s.mu.Unlock()
 		return errors.New("session has queued messages")
 	}
-	if s.meta.AgentKind == contracts.SidecarLoopAgent || s.meta.AgentKind == contracts.SingleLoopAgent {
+	if s.meta.AgentKind == contracts.SidecarLoopAgent || s.meta.AgentKind == contracts.SingleLoopAgent || s.meta.AgentKind == contracts.ExperienceLoopAgent {
 		s.mu.Unlock()
-		return errors.New("not supported for sidecar loop and loop kind agents.")
+		return errors.New(string(s.meta.AgentKind) + " sessions cannot be compacted manually")
 	}
 	s.agentMailbox.PreventDraining()
 	s.mu.Unlock()

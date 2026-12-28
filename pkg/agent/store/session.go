@@ -26,7 +26,8 @@ type SessionMeta struct {
 	CreatedAt  time.Time   `json:"created_at"`
 	UpdatedAt  time.Time   `json:"updated_at"`
 
-	AgentKind contracts.AgentKind `json:"agent_kind"`
+	AgentKind    contracts.AgentKind    `json:"agent_kind"`
+	LearningMode contracts.LearningMode `json:"learning_mode,omitempty"`
 
 	EvalBashScript *string `json:"eval_bash_script"`
 	MaxTurns       *uint64 `json:"max_turns,omitempty"`
@@ -72,6 +73,7 @@ type sessionFile struct {
 	Conclusion     *SessionConclusion       `json:"conclusion,omitempty"`
 	LastTurnMeta   *LastTurnMeta            `json:"last_turn_meta,omitempty"`
 	AgentKind      contracts.AgentKind      `json:"agent_kind"`
+	LearningMode   contracts.LearningMode   `json:"learning_mode,omitempty"`
 	EvalBashScript *string                  `json:"eval_bash_script"`
 	MaxTurns       *uint64                  `json:"max_turns,omitempty"`
 	ClaudeCLIMeta  *contracts.ClaudeCLIMeta `json:"claude_cli_meta,omitempty"`
@@ -98,6 +100,7 @@ func newSessionFile(meta SessionMeta) sessionFile {
 		CreatedAt:      meta.CreatedAt,
 		UpdatedAt:      meta.UpdatedAt,
 		AgentKind:      meta.AgentKind,
+		LearningMode:   meta.LearningMode,
 		EvalBashScript: meta.EvalBashScript,
 		MaxTurns:       meta.MaxTurns,
 	}
@@ -137,6 +140,7 @@ func (f sessionFile) meta() SessionMeta {
 		CreatedAt:      f.CreatedAt,
 		UpdatedAt:      f.UpdatedAt,
 		AgentKind:      agentKind,
+		LearningMode:   f.LearningMode,
 		EvalBashScript: f.EvalBashScript,
 		MaxTurns:       f.MaxTurns,
 	}

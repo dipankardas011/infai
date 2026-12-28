@@ -15,7 +15,7 @@ import (
 func isMemoryTool(name string) bool {
 	switch contracts.ToolType(name) {
 	case contracts.LearnFromExperienceTool, contracts.RecallMemoriesTool, contracts.InspectMemoryTool,
-		contracts.CurrentStagedLearningsTool, contracts.AddMemoryTool, contracts.UpdateMemoryTool,
+		contracts.CurrentStagedLearningsTool, contracts.ClearStagedLearningsTool, contracts.AddMemoryTool, contracts.UpdateMemoryTool,
 		contracts.DeleteMemoryTool, contracts.GetMemoryTool, contracts.AddExperienceTool,
 		contracts.DeleteExperienceTool, contracts.InfoExperienceTool, contracts.GetProjectBriefTool,
 		contracts.UpdateProjectBriefTool, contracts.ConcludeLearningsTool,
@@ -144,7 +144,7 @@ func memoryToolPreview(name, arguments string) (preview string, ok bool) {
 		}
 		return strings.Join(lines, "\n"), true
 
-	case contracts.CurrentStagedLearningsTool, contracts.ConcludeLearningsTool:
+	case contracts.CurrentStagedLearningsTool, contracts.ClearStagedLearningsTool, contracts.ConcludeLearningsTool:
 		return "", true
 	}
 	return "", false

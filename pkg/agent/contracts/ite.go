@@ -70,6 +70,7 @@ const (
 	InspectMemoryTool       ToolType = "inspect_memory"
 
 	CurrentStagedLearningsTool   ToolType = "current_staged_learnings"
+	ClearStagedLearningsTool     ToolType = "clear_staged_learnings"
 	AddMemoryTool                ToolType = "add_memory"
 	UpdateMemoryTool             ToolType = "update_memory"
 	DeleteMemoryTool             ToolType = "delete_memory"

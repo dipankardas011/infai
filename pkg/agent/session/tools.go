@@ -192,6 +192,15 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 				"tool", tc.Function.Name,
 				"policy", policy.String(),
 			)
+
+			// Pre Dispatch!
+			switch tc.Function.Name {
+			case contracts.LearnFromExperienceTool:
+				if err := s.queryLearningMode(s.ctx, &tc); err != nil {
+					s.l.WarnContext(s.ctx, "learning mode unknown, using guided", "call_id", tc.ID, "error", err)
+				}
+			}
+
 			status := contracts.ToolExecutionSuccess
 			content := ""
 			var toolImages []contracts.ImageInput
@@ -225,7 +234,7 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 					"tool", tc.Function.Name,
 				)
 
-				if err := s.performHITL(s.ctx, s.meta.ID, tc); err != nil {
+				if err := s.performHITL(s.ctx, s.meta.ID, &tc); err != nil {
 					if errors.Is(err, harnessErr.ErrTurnCanceled) {
 						turnCanceled = true
 						status = contracts.ToolExecutionDenied
@@ -533,7 +542,7 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 
 			case contracts.SearchSimilarMemoriesTool, contracts.SearchSimilarExperiencesTool,
 				contracts.GetMemoryTool, contracts.InfoExperienceTool, contracts.GetProjectBriefTool,
-				contracts.UpdateProjectBriefTool, contracts.CurrentStagedLearningsTool,
+				contracts.UpdateProjectBriefTool, contracts.CurrentStagedLearningsTool, contracts.ClearStagedLearningsTool,
 				contracts.AddMemoryTool, contracts.UpdateMemoryTool, contracts.DeleteMemoryTool,
 				contracts.AddExperienceTool, contracts.DeleteExperienceTool, contracts.ConcludeLearningsTool:
 				var output string
@@ -910,7 +919,7 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 	}
 }
 
-func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, call contracts.ToolCall) error {
+func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, call *contracts.ToolCall) error {
 	approvalID, err := uuid.NewV7()
 	if err != nil {
 		return err
@@ -923,9 +932,13 @@ func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, 
 	request := contracts.ApprovalRequest{
 		ID:          approvalID,
 		SessionID:   s.meta.ID,
-		ToolCall:    call,
+		ToolCall:    *call,
 		Fingerprint: fingerprint,
 		CreatedAt:   time.Now().UTC(),
+	}
+	if isSelfLearningCall(*call) {
+		expiresAt := request.CreatedAt.Add(selfLearningCountdown)
+		request.ExpiresAt = &expiresAt
 	}
 
 	pending := &pendingApproval{
@@ -959,6 +972,12 @@ func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, 
 	)
 
 	s.browserApprovalOpened(ctx, request)
+
+	if request.ExpiresAt != nil {
+		timer := time.AfterFunc(time.Until(*request.ExpiresAt), func() { s.approveExpiredLearning(pending) })
+		defer timer.Stop()
+	}
+
 	var decision contracts.ApprovalConclusion
 	defer func() { s.browserApprovalClosed(request, decision) }()
 	select {
@@ -998,10 +1017,20 @@ func (s *InfaiAgentSession) performHITL(ctx context.Context, agentID uuid.UUID, 
 		if decision.Decision == contracts.ApprovalDeny && decision.Reason == userCanceledApprovalReason {
 			return harnessErr.ErrTurnCanceled
 		}
+
+		if s.meta.AgentKind == contracts.ExperienceLoopAgent && s.stager != nil {
+			s.stager.AddCorrection()
+		}
+
+		if call.Function.Name == contracts.LearnFromExperienceTool {
+			s.recordLearningDenial(ctx, *call, decision.Reason)
+		}
+
 		if decision.Reason != "" {
 			return fmt.Errorf("%w: %s", harnessErr.ErrApprovalDenied, decision.Reason)
 		}
 		return harnessErr.ErrApprovalDenied
 	}
+	*call = pending.request.ToolCall
 	return nil
 }

@@ -27,7 +27,6 @@ var hitlPolicyTools = []contracts.ToolType{
 	contracts.TaskChecklistTool,
 	contracts.RecallMemoriesTool,
 	contracts.InspectMemoryTool,
-	contracts.LearnFromExperienceTool,
 	contracts.WriteTool,
 	contracts.EditTool,
 	contracts.BashTool,

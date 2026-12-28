@@ -283,7 +283,7 @@ func TestApprovalSurvivesObserverDisconnectAndCanBeResolved(t *testing.T) {
 
 	result := make(chan error, 1)
 	go func() {
-		result <- s.performHITL(s.ctx, s.meta.ID, contracts.ToolCall{ID: "call-1", Function: contracts.Function{Name: contracts.BashTool, Arguments: `{"command":"pwd"}`}})
+		result <- s.performHITL(s.ctx, s.meta.ID, &contracts.ToolCall{ID: "call-1", Function: contracts.Function{Name: contracts.BashTool, Arguments: `{"command":"pwd"}`}})
 	}()
 	waitForSessionStatus(t, s, contracts.SessionWaitingApproval)
 
@@ -324,7 +324,7 @@ func TestApprovalDenialReturnsReason(t *testing.T) {
 
 	result := make(chan error, 1)
 	go func() {
-		result <- s.performHITL(s.ctx, s.meta.ID, contracts.ToolCall{ID: "call-1", Function: contracts.Function{Name: contracts.BashTool}})
+		result <- s.performHITL(s.ctx, s.meta.ID, &contracts.ToolCall{ID: "call-1", Function: contracts.Function{Name: contracts.BashTool}})
 	}()
 	waitForSessionStatus(t, s, contracts.SessionWaitingApproval)
 	view, _, unsubscribe, err := s.JoinSessionEvents()
@@ -480,7 +480,7 @@ func TestCloseCancelsPendingApprovalAndClosesSubscribers(t *testing.T) {
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		approvalResult <- s.performHITL(s.ctx, s.meta.ID, contracts.ToolCall{ID: "call-1", Function: contracts.Function{Name: contracts.BashTool}})
+		approvalResult <- s.performHITL(s.ctx, s.meta.ID, &contracts.ToolCall{ID: "call-1", Function: contracts.Function{Name: contracts.BashTool}})
 	}()
 	waitForSessionStatus(t, s, contracts.SessionWaitingApproval)
 	_, events, _, err := s.JoinSessionEvents()

@@ -83,9 +83,12 @@ type InfaiAgentSession struct {
 	fileManager     *actuators.FileManager
 	mcpManager      *actuators.MCPManager
 	browser         *browser.Session
-	stager          *memory.Stager
 	skillRegistry   *memory.SkillRegistry
 	taskChecklist   *memory.TaskChecklist
+
+	// for experience_loop
+	stager              *memory.Stager
+	reportedObservation string
 
 	// Observation: the agent's live events and the clients joined to them.
 	eventBus    chan contracts.EventStream
@@ -116,14 +119,10 @@ func NewSession(
 	opts ...SessionOption,
 ) (*InfaiAgentSession, error) {
 	config := collectSessionOptions(opts)
-	hitlPolicy, err := hitlPolicyFor(kind, config)
-	if err != nil {
-		return nil, err
-	}
-
 	var firstMessage *contracts.ChatMessage
 	var acceptanceScript *string
 	var maxTurns *uint64
+	var learningMode contracts.LearningMode
 	var evalFunc func(context.Context) error
 
 	switch kind {
@@ -134,6 +133,7 @@ func NewSession(
 		}
 		firstMessage = &contracts.ChatMessage{Role: "user", LearningJob: &loop.job}
 		maxTurns = &loop.maxTurns
+		learningMode = loop.job.Report.Mode
 		stager := memory.NewExperienceLoopStager()
 		loop.stager = stager
 		evalFunc = func(context.Context) error {
@@ -167,6 +167,11 @@ func NewSession(
 		}
 	}
 
+	hitlPolicy, err := hitlPolicyFor(kind, learningMode, config)
+	if err != nil {
+		return nil, err
+	}
+
 	model, err := models.ProvisionModelClient(chosenModel, cwd, id)
 	if err != nil {
 		return nil, err
@@ -195,6 +200,7 @@ func NewSession(
 		CreatedAt:      now,
 		UpdatedAt:      now,
 		AgentKind:      kind,
+		LearningMode:   learningMode,
 		EvalBashScript: acceptanceScript,
 		MaxTurns:       maxTurns,
 	}
@@ -236,7 +242,7 @@ func NewResumedSession(
 	opts ...SessionOption,
 ) (*InfaiAgentSession, error) {
 	config := collectSessionOptions(opts)
-	hitlPolicy, err := hitlPolicyFor(meta.AgentKind, config)
+	hitlPolicy, err := hitlPolicyFor(meta.AgentKind, meta.LearningMode, config)
 	if err != nil {
 		return nil, err
 	}
@@ -329,6 +335,7 @@ func newRuntimeSession(engineCtx context.Context, l *slog.Logger, parts runtimeP
 	}
 	if loop := parts.sessionOptions.experienceLoop; loop != nil {
 		s.stager = loop.stager
+		s.reportedObservation = loop.job.Report.Observed
 	}
 
 	var err error
@@ -518,7 +525,7 @@ func (s *InfaiAgentSession) GetReport() (report.SessionTimeline, error) {
 
 func (s *InfaiAgentSession) SelectBranch(eventID uuid.UUID) (contracts.TaskChecklistState, error) {
 	s.mu.Lock()
-	if s.meta.AgentKind == contracts.SidecarLoopAgent {
+	if s.meta.AgentKind == contracts.SidecarLoopAgent || s.meta.AgentKind == contracts.ExperienceLoopAgent {
 		s.mu.Unlock()
 		return contracts.TaskChecklistState{}, errors.New(string(s.meta.AgentKind) + " sessions cannot select a branch")
 	}
@@ -726,38 +733,63 @@ func (s *InfaiAgentSession) CancelTurn() error {
 }
 
 func (s *InfaiAgentSession) ResolveApproval(id uuid.UUID, decision contracts.ApprovalConclusion) error {
-	s.mu.Lock()
-
-	switch s.status {
-	case contracts.SessionCompleted, contracts.SessionMaxIterationExhausted, contracts.SessionTombstone:
-		fatalErr := s.fatalErr
-		s.mu.Unlock()
-		if fatalErr != nil {
-			return fmt.Errorf("session is concluded: %w", fatalErr)
-		}
-		return errors.New("session is concluded")
-
-	default:
-		if s.pendingApproval == nil || s.pendingApproval.request.ID != id {
-			s.mu.Unlock()
-			return errors.New("approval not found or already resolved")
-		}
-
-		if subtle.ConstantTimeCompare([]byte(s.pendingApproval.request.Fingerprint), []byte(decision.Fingerprint)) != 1 {
-			s.mu.Unlock()
-			return errors.New("invalid approval fingerprint")
-		}
-
-		if decision.Decision != contracts.ApprovalApprove && decision.Decision != contracts.ApprovalDeny && decision.Decision != contracts.ApprovalDenyWithReason {
-			s.mu.Unlock()
-			return errors.New("invalid approval decision")
-		}
+	if decision.Decision == contracts.ApprovalHold {
+		return s.holdLearningCountdown(id, decision.Fingerprint)
 	}
 
-	pending := s.pendingApproval
-	s.pendingApproval = nil
-	request := pending.request
-	s.mu.Unlock()
+	var (
+		request contracts.ApprovalRequest
+		pending *pendingApproval
+	)
+
+	if err := func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+
+		switch s.status {
+		case contracts.SessionCompleted, contracts.SessionMaxIterationExhausted, contracts.SessionTombstone:
+			fatalErr := s.fatalErr
+			if fatalErr != nil {
+				return fmt.Errorf("session is concluded: %w", fatalErr)
+			}
+			return errors.New("session is concluded")
+
+		default:
+			switch {
+			case s.pendingApproval == nil, s.pendingApproval.request.ID != id:
+				return errors.New("approval not found or already resolved")
+
+			case subtle.ConstantTimeCompare([]byte(s.pendingApproval.request.Fingerprint), []byte(decision.Fingerprint)) != 1:
+				return errors.New("invalid approval fingerprint")
+
+			case decision.Decision != contracts.ApprovalApprove &&
+				decision.Decision != contracts.ApprovalDeny &&
+				decision.Decision != contracts.ApprovalDenyWithReason:
+				return errors.New("invalid approval decision")
+
+			case s.pendingApproval.request.ToolCall.Function.Name == contracts.LearnFromExperienceTool &&
+				decision.Decision != contracts.ApprovalApprove:
+
+				if decision.Decision != contracts.ApprovalDenyWithReason || decision.Guidance == nil {
+					return fmt.Errorf("%s takes an approval or guidance", contracts.LearnFromExperienceTool)
+				}
+				reason, err := decision.Guidance.Reason()
+				if err != nil {
+					return err
+				}
+
+				decision.Reason = reason
+			}
+		}
+
+		pending = s.pendingApproval
+		s.pendingApproval = nil
+		request = pending.request
+
+		return nil
+	}(); err != nil {
+		return err
+	}
 
 	// The decision is validated and released here; moving the session's status
 	// is the hub's decision, taken from the event.

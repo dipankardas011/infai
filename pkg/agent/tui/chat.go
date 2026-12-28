@@ -158,6 +158,7 @@ type chatModel struct {
 	composerWaiting         bool
 	approvalReason          bool
 	approvalDraft           string
+	guidance                *guidanceForm
 	tailKey                 tailKey
 	tailRendered            string
 	tailLines               int
@@ -609,7 +610,7 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		// under the pointer mid-selection.
 		m.refreshTranscript(!m.selecting)
 		m.reflow()
-		return m, waitStream(m.ctx, m.sessionStream)
+		return m, tea.Batch(waitStream(m.ctx, m.sessionStream), m.learningCountdownCmd())
 	case sessionEventMsg:
 		if m.sessionCancel == nil || msg.sessionID != m.session.ID || msg.observerID != m.sessionObserverID {
 			return m, nil
@@ -631,6 +632,9 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.startSessionObserver(msg.sessionID)
 		}
 		cmd := waitStream(m.ctx, m.sessionStream)
+		if msg.event.Kind == contracts.EventApprovalRequested {
+			cmd = tea.Batch(cmd, m.learningCountdownCmd())
+		}
 		if eventCmd != nil {
 			cmd = tea.Batch(cmd, eventCmd)
 		}
@@ -982,6 +986,9 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case approvalResolvedMsg:
 		if msg.err != nil {
+			if m.approval != nil {
+				m.approval.holdSent = false
+			}
 			m.appendError(msg.err)
 			m.refreshTranscript(true)
 		}
@@ -1004,6 +1011,8 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.refreshTranscript(true)
 		return m, nil
+	case learningCountdownMsg:
+		return m, m.learningCountdownCmd()
 	case animationTickMsg:
 		if m.working {
 			return m, animationTickCmd()
@@ -1020,6 +1029,14 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 	case tea.PasteMsg:
+		if m.modal == nil && isLearningApproval(m.approval) {
+			if !m.guidanceOpen() {
+				return m, nil
+			}
+			cmd := m.guidance.update(msg)
+			m.reflow()
+			return m, cmd
+		}
 		if m.modal == nil && (m.approvalReason || !isReadOnlyAgent(m.session.AgentKind)) {
 			var cmd tea.Cmd
 			m.composer, cmd = m.composer.Update(msg)
@@ -1042,6 +1059,9 @@ func (m *chatModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if m.modal == nil {
 		var composerCmd tea.Cmd
 		m.composer, composerCmd = m.composer.Update(message)
+		if m.guidanceOpen() {
+			composerCmd = tea.Batch(composerCmd, m.guidance.update(message))
+		}
 		m.reflow()
 		return m, composerCmd
 	}
@@ -1077,7 +1097,7 @@ func (m *chatModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	// Relationship navigation stays available even while HITL owns the rest of
 	// the keyboard. Menus with their own arrow navigation retain precedence.
-	if m.modal == nil && !m.commandMenu && m.filePicker == nil && m.resourcePicker == nil &&
+	if m.modal == nil && !m.guidanceOpen() && !m.commandMenu && m.filePicker == nil && m.resourcePicker == nil &&
 		(strings.TrimSpace(m.composer.Value()) == "" || (m.approval != nil && !m.approvalReason)) {
 		switch key {
 		case "up":
@@ -1099,6 +1119,11 @@ func (m *chatModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	// A pending decision owns the keyboard: the turn is blocked until it is
 	// answered, so the composer is not accepting prompts anyway.
+	if m.guidanceOpen() {
+		if cmd, handled := m.handleGuidanceKey(msg); handled {
+			return m, cmd
+		}
+	}
 	if model, cmd, handled := m.handleApprovalKey(key); handled {
 		return model, cmd
 	}
@@ -3449,6 +3474,9 @@ func (m *chatModel) taskChecklistView(width int) string {
 }
 
 func (m *chatModel) composerView() string {
+	if isLearningApproval(m.approval) {
+		return ""
+	}
 	style := m.styles.composer
 	if m.composerWaiting {
 		style = m.styles.composerWaiting
