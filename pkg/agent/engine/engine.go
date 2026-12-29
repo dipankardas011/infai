@@ -654,7 +654,7 @@ func (e *InfaiAgentEngine) Chat(ctx context.Context, id uuid.UUID, input contrac
 	}
 
 	meta := sess.Meta()
-	recall := e.recallFor(ctx, id, meta.ProjectID, input.Text)
+	recall := e.recallFor(ctx, id, meta.ProjectID, input.Text, e.unchangedMemoryIDs(sess.InjectedMemories()))
 	if err := sess.EnqueueUserMessage(ctx, input, recall); err != nil {
 		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			e.bgLogger.ErrorContext(ctx, "session chat enqueue failed", "session_id", id, "provider", meta.Provider, "model", meta.Model, "error", err)

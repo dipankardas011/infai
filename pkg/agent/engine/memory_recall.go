@@ -31,7 +31,22 @@ func (e *InfaiAgentEngine) prepareSemanticSearch() {
 	e.bgLogger.Info("semantic search is ready")
 }
 
-func (e *InfaiAgentEngine) recallFor(ctx context.Context, sessionID, project uuid.UUID, text string) *contracts.MemoryRecall {
+func (e *InfaiAgentEngine) unchangedMemoryIDs(injected map[uuid.UUID]contracts.RecalledMemory) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(injected))
+	for id, recalled := range injected {
+		stored, ok := e.memoryStore.GetMemory(id)
+		if ok &&
+			stored.Title == recalled.Title &&
+			stored.Description == recalled.Description &&
+			stored.Condition == recalled.Condition &&
+			stored.Exception == recalled.Exception {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func (e *InfaiAgentEngine) recallFor(ctx context.Context, sessionID, project uuid.UUID, text string, ignoreMemoryIDs []uuid.UUID) *contracts.MemoryRecall {
 	ctx, cancel := context.WithTimeout(ctx, recallBudget)
 	defer cancel()
 
@@ -44,9 +59,10 @@ func (e *InfaiAgentEngine) recallFor(ctx context.Context, sessionID, project uui
 			}
 		}()
 		done <- e.memoryIndex.Load().Memories.Recall(memory.Query{
-			Text:    text,
-			Project: project,
-			Limit:   memory.AutoInjectLimit,
+			Text:            text,
+			Project:         project,
+			Limit:           memory.AutoInjectLimit,
+			IgnoreMemoryIDs: ignoreMemoryIDs,
 		}).MemoryRecall()
 	}()
 
