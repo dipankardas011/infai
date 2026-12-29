@@ -661,6 +661,7 @@ func (e *InfaiAgentEngine) Chat(ctx context.Context, id uuid.UUID, input contrac
 		}
 		return err
 	}
+	e.recordRecallUsage(store.MemoryInjected, recall)
 	return nil
 }
 

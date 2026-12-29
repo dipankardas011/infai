@@ -6,6 +6,7 @@ import (
 
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
 	"github.com/dipankardas011/infai/pkg/agent/memory"
+	"github.com/dipankardas011/infai/pkg/agent/store"
 	"github.com/google/uuid"
 )
 
@@ -55,5 +56,23 @@ func (e *InfaiAgentEngine) recallFor(ctx context.Context, sessionID, project uui
 	case <-ctx.Done():
 		e.bgLogger.Warn("memory recall skipped", "session_id", sessionID, "error", ctx.Err())
 		return nil
+	}
+}
+
+func (e *InfaiAgentEngine) recordRecallUsage(event store.UsageEvent, recall *contracts.MemoryRecall) {
+	if recall == nil {
+		return
+	}
+
+	ids := make([]uuid.UUID, 0, len(recall.Memories))
+	for _, recalled := range recall.Memories {
+		ids = append(ids, recalled.ID)
+	}
+	e.recordUsage(event, ids...)
+}
+
+func (e *InfaiAgentEngine) recordUsage(event store.UsageEvent, ids ...uuid.UUID) {
+	if err := e.memoryStore.RecordUsage(event, ids...); err != nil {
+		e.bgLogger.Warn("record memory usage", "event", event, "error", err)
 	}
 }

@@ -496,7 +496,10 @@ func (s *MemoryStore) planWrites(change Change, afterChangePlan *memoryState) ([
 	}
 
 	for _, id := range change.DeleteMemories {
-		plan = append(plan, fileOp{Path: memoryFile(id), Delete: true})
+		plan = append(plan,
+			fileOp{Path: memoryFile(id), Delete: true},
+			fileOp{Path: memoryUsageFile(id), Delete: true},
+		)
 	}
 
 	if !linksEqual(s.state.links, afterChangePlan.links) {
