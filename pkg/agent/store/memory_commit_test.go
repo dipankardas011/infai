@@ -147,6 +147,10 @@ func newSeededMemoryStore(t *testing.T, root string) (*MemoryStore, Change) {
 		}
 	}
 
+	if err := memoryStore.RecordUsage(MemoryOpened, deleted.ID); err != nil {
+		t.Fatal(err)
+	}
+
 	updated := kept
 	updated.Body = "updated"
 	return memoryStore, Change{

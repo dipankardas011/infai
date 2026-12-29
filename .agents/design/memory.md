@@ -115,6 +115,7 @@ memory/
   PERSONA.md
   objects/
     memories/<uuid>.json
+    memories/<uuid>.stat      how often the memory was used (9.2)
     experiences/<uuid>.json
     project_brief/<project-uuid>.json
     learning_journal/<project-uuid>.jsonl
@@ -385,8 +386,8 @@ A topic is not stored. Each new report finds its own: the lines of the project's
 |---|---|---|
 | Job outcome and corrections | learning journal | track record |
 | Decision at `learn_from_experience`: Learn or Guidance (9.7) | learning journal | track record, past guidance |
-| Memory injected / inspected | recall, `inspect_memory` (not logged) | usefulness, lifecycle |
-| Later correction: a memory updated or deleted after it was injected | commit + usage log | demotion |
+| Memory injected, recalled or opened | usage counters | usefulness, lifecycle |
+| Later correction: a memory updated or deleted after it was injected | not recorded | demotion |
 
 **Learning journal (built).** `objects/learning_journal/<project-uuid>.jsonl`, one file per project, newest line last, at most 100 lines: a write past the limit drops the oldest. Harness-read only; deleting it loses history, not memory. It is outside the memory commit: a failed journal write is logged and the memory stays saved.
 
@@ -400,7 +401,16 @@ A topic is not stored. Each new report finds its own: the lines of the project's
 - Nothing is written when a job stages nothing, runs out of turns, fails or is canceled before saving. The session records how it ended.
 - **Clean** = `saved` with 0 corrections; derived, not stored. It measures trust, not the quality of a memory: never rank memories by it. A self-learning job counts like any other; `mode` only shows which jobs ran alone.
 
-**Usage log (not built).** `usage.jsonl`: `{ts, memory_id, session_id, event: injected|inspected}`.
+**Usage counters (built).** `objects/memories/<uuid>.stat`, one small JSON file next to each memory that was used. A counter that never went up is left out.
+
+```json
+{"injected":{"count":12,"last":"…"},"recalled":{"count":3,"last":"…"},"opened":{"count":1,"last":"…"}}
+```
+
+- `injected`: attached to a human message, counted once the session accepts the message. `recalled`: returned by `recall_memories`. `opened`: read with `inspect_memory`. Reads by a learning job do not count: it looks for duplicates, not for help.
+- No file means not used since the memory was created, and the uuidv7 id holds that time. For memories saved before the counters existed, it only means not used since then.
+- Counting is outside the memory commit: a failed write is logged and the message or tool call goes on. A damaged file is logged and its counts start again.
+- Deleting a memory deletes its `.stat` in the same commit, and a count that arrives later does not bring it back.
 
 ### 9.3 The cycle
 
@@ -490,9 +500,9 @@ Guidance followed by a saved report leaves two journal lines, `declined` and `sa
 
 ## 10. Lifecycle: forgetting what is not used (next)
 
-**Why.** Like a person, memory should let go of what is never used. Without it the store only grows, and old memories compete with useful ones for the 3 places under a message. Relevance cannot be read from the memory itself, so its use has to be recorded first. That is what the usage log is for (N1, 9.2), and why N9 waits for it.
+**Why.** Like a person, memory should let go of what is never used. Without it the store only grows, and old memories compete with useful ones for the 3 places under a message. Relevance cannot be read from the memory itself, so its use has to be recorded first. That is what the usage counters are for (N1, 9.2), and why N9 waits for them.
 
-1. **Record (N1)**: `usage.jsonl` gets a line when a memory is injected, returned by `recall_memories`, or opened with `inspect_memory`. Opened says more than injected: injection only means that words matched.
+1. **Record (N1, built)**: each memory counts how often it was injected, returned by `recall_memories` and opened with `inspect_memory`, and when each last happened. Opened says more than injected: injection only means that words matched.
 2. **Forget (N9)**: a memory not used for a long time becomes `dormant`. It is no longer injected, but `recall_memories` still finds it, and using it wakes it up.
 3. **Never delete by itself**: rarely needed is not the same as wrong. Deleting stays a `delete_memory` that asks, also when the user says "forget this".
 
@@ -520,7 +530,7 @@ Growth is already limited in one way: repeats add no experiences, and uncited ex
 | # | Work | Why |
 |---|---|---|
 | N0 | Trial on real sessions: partly done. Tried live: learning jobs that save (v0.38.1), and the countdown and Guidance of self-learning. Left: a job that saves with the journal in place | the only step of self-learning that has not run live |
-| N1 | Usage log `usage.jsonl` (9.2, 10). The learning journal half is built | shows which memories are used, so unused ones can be forgotten (N9) |
+| N1 | Usage counters per memory (9.2, 10): built | shows which memories are used, so unused ones can be forgotten (N9) |
 | N2 | Permanent store tests (below): built, `pkg/agent/store/memory_commit_test.go` | self-learning saves with nobody watching and has no undo |
 | N3 | Learn / Guidance at `learn_from_experience` (9.7): built | the decision to learn belongs at the door, and every refusal carries a reason |
 | N4 | Past guidance attached before the approval, without another tool call (9.5) | each Guidance improves the next job on that topic |
@@ -553,6 +563,7 @@ Known quirks to fix along the way: foreground tool messages are appended after t
 
 ## Changes
 
+- 2026-12-29 (usage counters): the planned `usage.jsonl` log becomes one `.stat` file per memory with a count and last time for injected, recalled and opened (9.2, 10). A bounded log would drop the last use of exactly the rarely used memories, and forgetting needs no history per session.
 - 2026-12-28 (self-learning built): the gate compares a report with the learning journal instead of stored memories, per topic at cosine 0.50, and needs 16 clean jobs in a row; the Wilson bound, the three checks and the phases are gone (9.1, 9.4, 9.5). Two loop policies by mode, saved in the session meta (8.7). A self-learning job may also add shared memories alone; updating a stored one asks. Undo is dropped; `clear_staged_learnings` empties a draft. `saved` lines gain `mode` and `observed` (9.2). `mode` now travels in the arguments of `learn_from_experience`, always overwritten by the harness. 30 s countdown with `hold` (9.4, 9.7). Custom policies can no longer change `learn_from_experience`. Next steps decided: the usage log exists so that unused memories can be forgotten (10), past guidance comes back without a tool call and near-duplicates use cosine (9.5), a held memory is not injected twice (6), and asking for more turns is dropped (9.6 removed).
 - 2026-12-27 (Learn or Guidance): `learn_from_experience` offers Learn and Guidance, two questions limited to 150 and 250 characters (9.7). The guardian approval at `conclude_learnings` is dropped with its policy, view, four-field form and Discard: concluding is execution, so the loop keeps Approve / Deny / Deny With Reason. N3 updated.
 - 2026-12-26 (learning journal): `learning.jsonl` is now one file per project under `objects/learning_journal/`, at most 100 lines, with two outcomes, `saved` (with `corrections`) and `declined` (9.2). Trust comes from clean jobs (9.4). Dropped: the memory ids, `decided_by`, `touched_ids`, `guidances`, `gate`, the other outcomes and the in-memory indexes.

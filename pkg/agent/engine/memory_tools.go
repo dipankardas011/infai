@@ -9,6 +9,7 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/comms"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
 	"github.com/dipankardas011/infai/pkg/agent/memory"
+	"github.com/dipankardas011/infai/pkg/agent/store"
 	"github.com/google/uuid"
 )
 
@@ -77,7 +78,13 @@ func (e *InfaiAgentEngine) recallMemories(args comms.RecallMemories, project uui
 	if recall == nil {
 		return "no memories matched", nil
 	}
-	return recall.XML()
+
+	out, err := recall.XML()
+	if err != nil {
+		return "", err
+	}
+	e.recordRecallUsage(store.MemoryRecalled, recall)
+	return out, nil
 }
 
 func (e *InfaiAgentEngine) inspectMemory(args comms.InspectMemory, project uuid.UUID) (string, error) {
@@ -93,5 +100,6 @@ func (e *InfaiAgentEngine) inspectMemory(args comms.InspectMemory, project uuid.
 	if err != nil {
 		return "", err
 	}
+	e.recordUsage(store.MemoryOpened, mem.ID)
 	return out, nil
 }
