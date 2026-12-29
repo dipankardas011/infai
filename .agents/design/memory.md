@@ -164,8 +164,9 @@ Code: `pkg/agent/memory` (`tokenize.go`, `porter.go`, `recall.go`, `experience_i
 2. **Rank**: BM25F, k1 = 1.2, b = 0.75; field weights title 3, triggers 2, tags 2, description 1, condition 1; each query term counted once. Score × 0.8 for another project's memory.
 3. **Gate**: coverage (idf-weighted share of the query's terms the memory holds) ≥ 0.30 and score ≥ 0.60 × top.
 4. **Links**: each kept memory that generalizes `g` adds `g` at 0.5 × its score.
-5. **Budget**: auto-injection ≤ 3 (`AutoInjectLimit`), `recall_memories` ≤ 5 (`RecallLimit`); the rest are counted in `more`.
-6. **Near-duplicate** (`Hit.NearDuplicate`): Σ query tf / |d| ≥ 0.25. Computed, but nothing reads it; the cosine check of N5 replaces it (9.5).
+5. **Ignored**: auto-injection drops memories the session already holds (6).
+6. **Budget**: auto-injection ≤ 3 (`AutoInjectLimit`), `recall_memories` ≤ 5 (`RecallLimit`); the rest are counted in `more`.
+7. **Near-duplicate** (`Hit.NearDuplicate`): Σ query tf / |d| ≥ 0.25. Computed, but nothing reads it; the cosine check of N5 replaces it (9.5).
 
 `MemoryIndex` keeps a partition per project (`byProject`), so a search only scores the partitions its reach allows. The memory and experience indexes are one `memory.Indexes` snapshot behind an atomic pointer, rebuilt one at a time (`rebuildMemoryIndex`) after every successful conclude.
 
@@ -221,12 +222,14 @@ Brief text is always CDATA (`contracts/project_brief.go`), so newlines stay read
 
 **Clients.** The TUI shows recall under the message, `󰧑 project brief updated · rev N` for an update, and a learning job block (kind, observed, context, why, hint, related, similar memories, brief rev). `/report` shows the same as labelled "added by the harness" blocks; the REPL history prints one line each.
 
-**Next: do not inject a memory twice (N6).** Auto-injection can put the same memory under several messages of one session, which spends context on text the model already has and takes the place of a new memory (at most 3 per message).
+**A memory is not injected twice (N6, built).** A repeat spends context on text the model already has and takes one of the 3 places from another memory.
 
-- Held = the memories in the `MemoryRecall` blocks and `recall_memories` results of the session's current context. After a compaction, only what is still in the context counts.
-- Recall gets the held ids and skips them before the limit is applied, so the next best memory takes the place.
-- A memory whose text changed since it was injected is injected again.
-- `recall_memories` is an explicit request, so it still returns held memories.
+1. `engine.Chat` asks the session for the memories in the `MemoryRecall` blocks of its active history (`InjectedMemories`). Resume, a branch change and both compactions replace that history, so there is no separate list to keep in sync. After a compaction, only what is still there counts.
+2. The engine keeps the ids whose stored title, description, condition and exception still equal the injected ones. A memory that changed is injected again.
+3. Recall drops those ids after the gate and before the limit (`Query.IgnoreMemoryIDs`), so the next best memory takes the place. A dropped memory still sets the top score, so no weak match gets in because a strong one is held.
+
+- `recall_memories` is an explicit request, so it still returns held memories. Its results do not count as held: they are plain text in a tool message.
+- Known gaps: a message still in the queue is not in the history yet, so two sent quickly can carry the same memory. A queued message that skipped a held memory goes without it when an automatic compaction runs first. Running recall when the agent takes the message would close both.
 
 ## 7. Main-agent tools
 
@@ -535,7 +538,7 @@ Growth is already limited in one way: repeats add no experiences, and uncited ex
 | N3 | Learn / Guidance at `learn_from_experience` (9.7): built | the decision to learn belongs at the door, and every refusal carries a reason |
 | N4 | Past guidance attached before the approval, without another tool call (9.5) | each Guidance improves the next job on that topic |
 | N5 | Near-duplicates by cosine when a memory is staged, starting at 0.9 (9.5) | avoids a second memory for a stored rule |
-| N6 | Do not inject a memory the session already holds (6) | saves context and leaves room for a new memory |
+| N6 | Do not inject a memory the session already holds (6): built | saves context and leaves room for a new memory |
 | N7 | Dropped: asking the user for more turns | the limit of 30 turns is high enough |
 | N8 | Topic cutoff: partly done. 0.50 was measured on 26 texts (9.1); watch it and measure again on real journal lines | too low lets topics share a record, too high means self-learning never starts |
 | N9 | Forget unused memories (10) | after N1 has data |

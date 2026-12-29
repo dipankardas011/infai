@@ -10,7 +10,25 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/comms"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
 	"github.com/dipankardas011/infai/pkg/agent/memory"
+	"github.com/google/uuid"
 )
+
+// InjectedMemories returns the memories recalled onto the active history, with the newest text of each.
+func (s *InfaiAgentSession) InjectedMemories() map[uuid.UUID]contracts.RecalledMemory {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	injected := map[uuid.UUID]contracts.RecalledMemory{}
+	for _, message := range s.activeTimeline {
+		if message.MemoryRecall == nil {
+			continue
+		}
+		for _, recalled := range message.MemoryRecall.Memories {
+			injected[recalled.ID] = recalled
+		}
+	}
+	return injected
+}
 
 func (s *InfaiAgentSession) memoryToolExecution(ctx context.Context, tc contracts.ToolCall) (string, error) {
 	request, err := memory.ParseMemoryRequest(tc)

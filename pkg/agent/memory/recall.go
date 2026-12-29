@@ -107,6 +107,9 @@ type Query struct {
 	Project uuid.UUID
 	Reach   Reach
 	Limit   int
+
+	// IgnoreMemoryIDs is honoured by Recall only.
+	IgnoreMemoryIDs []uuid.UUID
 }
 
 type Hit struct {
@@ -139,6 +142,7 @@ type Result struct {
 //
 //	kept        : coverage(d) ≥ 0.30 and score(d) ≥ 0.60 · max score
 //	generalizes : each kept d that generalizes g adds g with score(g) = 0.5 · score(d)
+//	ignored     : dropped only now, so an ignored best match still sets max score and lets no weak one in
 //	result      : best first, the first Limit; the rest are counted in More
 //	nearDup(d)  : Σ_{t∈Q} tf(t,d) / |d| ≥ 0.25
 func (ix *MemoryIndex) Recall(q Query) Result {
@@ -196,6 +200,7 @@ func (ix *MemoryIndex) Recall(q Query) Result {
 		}
 	}
 	sortHits(hits, Hit.rank)
+	hits = slices.DeleteFunc(hits, func(h Hit) bool { return slices.Contains(q.IgnoreMemoryIDs, h.Memory.ID) })
 
 	result := Result{Hits: hits}
 	if q.Limit > 0 && len(hits) > q.Limit {
