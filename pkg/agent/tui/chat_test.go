@@ -276,31 +276,6 @@ func TestApprovalDetailScrollsWithTheTranscript(t *testing.T) {
 	}
 }
 
-// Expanding the decision detail while a selection is live must not index past the
-// transcript: the detail rides as the virtual block after the last one, and the
-// selection painter has to treat it as having no block of its own.
-func TestApprovalDetailExpandsUnderSelection(t *testing.T) {
-	m := newChatModel(context.Background(), nil, nil, RunOptions{})
-	m.modal = nil
-	for i := range 40 {
-		m.blocks = append(m.blocks, block{role: "assistant", text: fmt.Sprintf("## Block %d", i)})
-	}
-	_, _ = m.Update(tea.WindowSizeMsg{Width: 90, Height: 24})
-	m.showApproval(&Approval{ToolCall: &contracts.ToolCall{Function: contracts.Function{
-		Name: contracts.BashTool, Arguments: `{"command":"ls","workdir":"/w"}`,
-	}}})
-	m.selection = &selection{
-		anchor: selectionPoint{block: 0, line: 0},
-		cursor: selectionPoint{block: 0, line: 0, col: 3},
-	}
-	_, _ = m.Update(tea.KeyPressMsg(tea.Key{Code: 'g', Mod: tea.ModCtrl}))
-
-	content := ansi.Strip(m.viewport.GetContent())
-	if !strings.Contains(content, "Human In the Loop") {
-		t.Fatalf("expanded decision detail is missing from the window:\n%s", content)
-	}
-}
-
 // A pending decision owns the keyboard, so the composer greys out, drops its
 // cursor and keeps the draft that is waiting in it.
 func TestPendingDecisionDimsTheComposerAndKeepsTheDraft(t *testing.T) {

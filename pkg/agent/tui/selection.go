@@ -394,8 +394,6 @@ func (m *chatModel) paintSelection() string {
 				continue
 			}
 			indent := 0
-			// The expanded decision detail is the virtual block past the last one
-			// (blockRender's index len(blocks)); it has no block to indent from.
 			if line > 0 && entry.block < len(m.blocks) {
 				indent = m.blockIndent(&m.blocks[entry.block])
 			}
