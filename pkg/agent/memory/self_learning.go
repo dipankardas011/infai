@@ -1,15 +1,20 @@
 package memory
 
 import (
+	"math/rand/v2"
 	"slices"
 
+	"github.com/dipankardas011/infai/pkg/agent/contracts"
 	"github.com/dipankardas011/infai/pkg/agent/store"
 )
 
 const (
-	sameTopicSimilarity                      = 0.50
-	selfLearningWindow                       = 20
-	selfLearningConsecutiveNoCorrectionRatio = 0.80
+	sameTopicSimilarity = 0.50
+	guidedSavesForTrust = 16
+	maxSelfLearningRun  = 10
+
+	// § Dodge's CSP-1 continuous sampling plan, 1943.
+	guidedCheckRate = 0.20 // 1/5 is the chances.
 )
 
 func (m *SemanticSearch) CanSelfLearn(observed string, entries []store.LearningEntry) (bool, error) {
@@ -26,22 +31,30 @@ func (m *SemanticSearch) CanSelfLearn(observed string, entries []store.LearningE
 	if err != nil {
 		return false, err
 	}
-	return hasConsecutiveNoCorrections(entries, scores), nil
+	return trustedToSelfLearn(entries, scores) && rand.Float64() >= guidedCheckRate, nil
 }
 
-func hasConsecutiveNoCorrections(entries []store.LearningEntry, scores []float64) bool {
-	streak := 0
+func trustedToSelfLearn(entries []store.LearningEntry, scores []float64) bool {
+	guidedSaves, selfLearningRun := 0, 0
 	for i, entry := range slices.Backward(entries) {
 		if scores[i] < sameTopicSimilarity {
-			continue // It skips it.
+			continue
 		}
 
-		if entry.Outcome != store.LearningSaved || entry.Corrections > 0 {
-			break // the loop breaks.
+		if entry.Outcome != store.LearningSaved || entry.Corrections != 0 {
+			break
 		}
 
-		streak++
+		switch entry.Mode {
+		case contracts.GuidedLearning:
+			guidedSaves++
+		case contracts.SelfLearning:
+			// A countdown can run out with nobody looking, so these saves earn no trust.
+			if guidedSaves == 0 {
+				selfLearningRun++
+			}
+		}
 	}
 
-	return float64(streak)/selfLearningWindow >= selfLearningConsecutiveNoCorrectionRatio
+	return guidedSaves >= guidedSavesForTrust && selfLearningRun < maxSelfLearningRun
 }
