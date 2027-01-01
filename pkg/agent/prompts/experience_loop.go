@@ -36,7 +36,7 @@ brief => The memory engine stores plain files; a database was decided against.
 </example>
 
 <decide>
-Search memories and experiences first, and open what looks close. Then, first match wins:
+<similar_memories> and <similar_experiences> are the closest stored ones; some may be unrelated. Search for more if needed, and open what looks close. Then, first match wins:
 - nothing durable, or only this task: conclude with nothing staged.
 - the same rule is stored and this adds nothing: conclude with nothing staged.
 - a stored rule is wrong in some cases: update it, and add this experience to its evidence.

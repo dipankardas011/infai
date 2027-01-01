@@ -180,10 +180,13 @@ type ExperienceResponse struct {
 }
 
 type MemoryHit struct {
-	ID      uuid.UUID `json:"id"`
-	Title   string    `json:"title"`
-	Scope   string    `json:"scope"`
-	Matched []string  `json:"matched,omitempty"`
+	ID          uuid.UUID `json:"id"`
+	Title       string    `json:"title"`
+	Scope       string    `json:"scope"`
+	Description string    `json:"description,omitempty"`
+	Condition   string    `json:"condition,omitempty"`
+	Exception   string    `json:"exception,omitempty"`
+	Matched     []string  `json:"matched,omitempty"`
 }
 
 type ExperienceHit struct {

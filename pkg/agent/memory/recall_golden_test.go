@@ -149,9 +149,6 @@ func TestGoldenQueries(t *testing.T) {
 			if h, _ := hitOf(r, avoidInfra); h.Via != fsFirst {
 				t.Errorf("avoid-infra reached via %v, want fs-first", h.Via)
 			}
-			if h, _ := hitOf(r, fsFirst); h.NearDuplicate {
-				t.Error("a question flagged as a near-duplicate")
-			}
 		}},
 		{"paraphrase through triggers", inInfai("is a relational DB overkill for remembering things?"), []uuid.UUID{fsFirst, avoidInfra}, nil},
 		{"old wording kept in triggers", inInfai("should we add fts5 search?"), []uuid.UUID{fsFirst, avoidInfra}, func(t *testing.T, r Result) {
@@ -174,24 +171,9 @@ func TestGoldenQueries(t *testing.T) {
 		}},
 		{"shared principle across projects", Query{Text: "is a message queue overkill here?", Project: projBlog, Limit: AutoInjectLimit}, []uuid.UUID{avoidInfra}, nil},
 		{"session without a project sees shared only", Query{Text: "should we use sqlite for memory?", Limit: AutoInjectLimit}, nil, nil},
-		{"restating the memory is a near-duplicate", inInfai("prefer plain markdown and jsonl files over a database for the infai memory engine storage"), []uuid.UUID{fsFirst, avoidInfra}, func(t *testing.T, r Result) {
-			if h, _ := hitOf(r, fsFirst); !h.NearDuplicate {
-				t.Error("fs-first restated but not a near-duplicate")
-			}
-			if h, _ := hitOf(r, avoidInfra); h.NearDuplicate {
-				t.Error("the broader principle flagged as a near-duplicate")
-			}
-		}},
-		{"paraphrasing the memory is a near-duplicate", inInfai("user said keep memories in jsonl files instead of sqlite; a database is premature for this engine"), []uuid.UUID{fsFirst, avoidInfra}, func(t *testing.T, r Result) {
-			if h, _ := hitOf(r, fsFirst); !h.NearDuplicate {
-				t.Error("fs-first paraphrased but not a near-duplicate")
-			}
-		}},
-		{"related but different is not a near-duplicate", inInfai("the memory engine is slow when retrieving from files under concurrency"), []uuid.UUID{fsFirst, avoidInfra}, func(t *testing.T, r Result) {
-			if h, _ := hitOf(r, fsFirst); h.NearDuplicate {
-				t.Error("a different problem flagged as a near-duplicate")
-			}
-		}},
+		{"restating the memory", inInfai("prefer plain markdown and jsonl files over a database for the infai memory engine storage"), []uuid.UUID{fsFirst, avoidInfra}, nil},
+		{"paraphrasing the memory", inInfai("user said keep memories in jsonl files instead of sqlite; a database is premature for this engine"), []uuid.UUID{fsFirst, avoidInfra}, nil},
+		{"related but different problem", inInfai("the memory engine is slow when retrieving from files under concurrency"), []uuid.UUID{fsFirst, avoidInfra}, nil},
 	}
 
 	memories, links := goldenMemories()

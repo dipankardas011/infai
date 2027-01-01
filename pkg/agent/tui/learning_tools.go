@@ -239,6 +239,12 @@ func (m *chatModel) renderLearningJob(job *contracts.LearningJob, width int) str
 			lines = append(lines, strings.Repeat(" ", indent+1)+m.styles.recallTitle.Render(hit.Title)+m.styles.recallMeta.Render("  "+hit.Scope))
 		}
 	}
+	if len(job.SimilarExperiences) > 0 {
+		lines = append(lines, strings.Repeat(" ", indent)+m.styles.hint.Render("── similar experiences ──"))
+		for _, hit := range job.SimilarExperiences {
+			lines = append(lines, wrapIndented(hit.Summary, indent+1, width, m.styles.assistant)...)
+		}
+	}
 	if job.Brief != nil {
 		lines = append(lines, strings.Repeat(" ", indent)+m.styles.muted.Render("project brief · rev "+strconv.Itoa(job.Brief.Revision)))
 	}

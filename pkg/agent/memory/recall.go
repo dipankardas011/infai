@@ -27,10 +27,6 @@ const (
 	ratioToTop          = 0.60
 	crossProjectPenalty = 0.8
 	generalizesDecay    = 0.5
-	// Share of a memory's field weights the query must hold. No idf, so it does
-	// not drift with corpus size. Thin margin (0.27 same vs 0.19 different):
-	// recalibrate on real experience_loop reports.
-	nearDuplicateShare = 0.25
 )
 
 type MemoryIndex struct {
@@ -128,9 +124,8 @@ type Hit struct {
 	Coverage float64
 	Matched  []string
 	// Via is the narrower hit this memory was reached from.
-	Via           uuid.UUID
-	OtherProject  bool
-	NearDuplicate bool
+	Via          uuid.UUID
+	OtherProject bool
 }
 
 func (h Hit) rank() (float64, uuid.UUID) { return h.Score, h.Memory.ID }
@@ -154,7 +149,6 @@ type Result struct {
 //	generalizes : each kept d that generalizes g adds g with score(g) = 0.5 · score(d)
 //	ignored     : dropped only now, so an ignored best match still sets max score and lets no weak one in
 //	result      : best first, the first Limit; the rest are counted in More
-//	nearDup(d)  : Σ_{t∈Q} tf(t,d) / |d| ≥ 0.25
 func (ix *MemoryIndex) Recall(q Query) Result {
 	query := distinct(tokenize(q.Text))
 	if len(query) == 0 {
@@ -216,13 +210,6 @@ func (ix *MemoryIndex) Recall(q Query) Result {
 	if q.Limit > 0 && len(hits) > q.Limit {
 		result.Hits, result.More = hits[:q.Limit], len(hits)-q.Limit
 	}
-	queryTerms := ds.NewSet[string]()
-	for _, t := range query {
-		queryTerms.Add(t.term)
-	}
-	for i := range result.Hits {
-		result.Hits[i].NearDuplicate = nearDuplicate(&ix.docs[ix.byID[result.Hits[i].Memory.ID]], queryTerms)
-	}
 	return result
 }
 
@@ -280,16 +267,6 @@ func inverseFrequency(docs, df int) float64 {
 
 func termScore(idf, tf, length, avgLength float64) float64 {
 	return idf * tf * (k1 + 1) / (tf + k1*(1-b+b*length/avgLength))
-}
-
-func nearDuplicate(d *doc, queryTerms *ds.Set[string]) bool {
-	held := 0.0
-	for term, tf := range d.tf {
-		if queryTerms.Exists(term) {
-			held += tf
-		}
-	}
-	return d.length > 0 && held/d.length >= nearDuplicateShare
 }
 
 func sortHits[T any](hits []T, rank func(T) (float64, uuid.UUID)) {
