@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
+	"github.com/dipankardas011/infai/pkg/agent/prompts"
 	"github.com/google/uuid"
 )
 
@@ -188,6 +189,10 @@ func learningResultDetail(name, output string) string {
 // renderLearningResult keeps the report's own line layout: markdown would fold
 // its aligned added/updated/deleted rows into one paragraph.
 func (m *chatModel) renderLearningResult(text string, width int, failed bool) []string {
+	if strings.HasPrefix(text, prompts.HeldReportPrefix) {
+		return m.renderHeldReport(text, width)
+	}
+
 	style := m.styles.tool
 	if failed {
 		style = m.styles.error
@@ -198,10 +203,91 @@ func (m *chatModel) renderLearningResult(text string, width int, failed bool) []
 		lines = append(lines, m.styles.sidecarBadge.Render(xansi.Truncate(first, max(width-2, 1), "…")))
 		text = rest
 	}
-	for _, line := range strings.Split(lipgloss.Wrap(strings.Trim(text, "\n"), width, ""), "\n") {
-		if line != "" {
-			lines = append(lines, style.Render(line))
+	for _, line := range strings.Split(strings.Trim(text, "\n"), "\n") {
+		switch {
+		case line == "":
+		case failed:
+			lines = append(lines, wrapIndented(line, 0, width, style)...)
+		default:
+			lines = append(lines, m.savedReportLines(line, width)...)
 		}
+	}
+	return lines
+}
+
+// savedReportLines draws one line of the report a learning job saved. Wrapped
+// text stays aligned after the action, and a memory's description gets its own line.
+func (m *chatModel) savedReportLines(line string, width int) []string {
+	const indent = len("  updated ")
+	var actionStyle lipgloss.Style
+	switch {
+	case line == "Saved:":
+		return wrapIndented(line, 0, width, m.styles.active)
+	case line == "experiences:", line == "memories:":
+		return wrapIndented(line, 0, width, m.styles.recallMeta)
+	case strings.HasPrefix(line, "  added "):
+		actionStyle = m.styles.statusOpen
+	case strings.HasPrefix(line, "  updated "):
+		actionStyle = m.styles.recallWhy
+	case strings.HasPrefix(line, "  deleted "):
+		actionStyle = m.styles.error
+	default:
+		return wrapIndented(line, 0, width, m.styles.tool)
+	}
+
+	text := strings.TrimSpace(line[indent:])
+	textWidth := max(width-indent, 1)
+	var lines []string
+	if scope, memory, ok := strings.Cut(text, "] "); ok && strings.HasPrefix(scope, "[") {
+		title, description, _ := strings.Cut(memory, " — ")
+		lines = wrapWithLabel(scope+"]", " "+title, textWidth, m.styles.recallMeta, m.styles.recallTitle)
+		if description != "" {
+			lines = append(lines, wrapIndented(description, 0, textWidth, m.styles.assistant)...)
+		}
+	} else {
+		lines = wrapIndented(text, 0, textWidth, m.styles.assistant)
+	}
+
+	lines[0] = actionStyle.Render(line[:indent]) + lines[0]
+	for i := 1; i < len(lines); i++ {
+		lines[i] = strings.Repeat(" ", indent) + lines[i]
+	}
+	return lines
+}
+
+// wrapWithLabel wraps label and text as one paragraph and styles the label apart.
+func wrapWithLabel(label, text string, width int, labelStyle, style lipgloss.Style) []string {
+	lines := strings.Split(lipgloss.Wrap(label+text, width, ""), "\n")
+	for i, line := range lines {
+		if rest, ok := strings.CutPrefix(line, label); ok && i == 0 {
+			lines[i] = labelStyle.Render(label) + style.Render(rest)
+			continue
+		}
+		lines[i] = style.Render(line)
+	}
+	return lines
+}
+
+// renderHeldReport makes the user's past guidance stand out from the old reports
+// and from the instructions, which are for the agent.
+func (m *chatModel) renderHeldReport(text string, width int) []string {
+	var lines []string
+	style := m.styles.recallWarn
+	for _, line := range strings.Split(text, "\n") {
+		if report, ok := strings.CutPrefix(line, "Report:"); ok {
+			style = m.styles.tool
+			lines = append(lines, wrapWithLabel("Report:", report, width, m.styles.recallMeta, style)...)
+			continue
+		}
+		if guidance, ok := strings.CutPrefix(line, "Guidance:"); ok {
+			style = m.styles.assistant
+			lines = append(lines, wrapWithLabel("Guidance:", guidance, width, m.styles.recallWhy, style)...)
+			continue
+		}
+		if line == "" {
+			style = m.styles.hint
+		}
+		lines = append(lines, wrapIndented(line, 0, width, style)...)
 	}
 	return lines
 }

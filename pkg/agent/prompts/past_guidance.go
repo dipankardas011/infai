@@ -8,9 +8,12 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
 )
 
+// HeldReportPrefix starts every PastGuidance text; the TUI recognises a held report by it.
+const HeldReportPrefix = "Not submitted yet."
+
 // PastGuidance is what the agent reads when its learning report is held.
 func PastGuidance(pastGuidance []contracts.PastGuidance, continueToken string) (string, error) {
-	tpl, err := template.New("past_guidance").Parse(`Not submitted yet. The user gave guidance on similar reports before, newest first:
+	tpl, err := template.New("past_guidance").Parse(HeldReportPrefix + ` The user gave guidance on similar reports before, newest first:
 {{range .PastGuidance}}
 Report: {{.Observed}}
 Guidance: {{.Reason}}

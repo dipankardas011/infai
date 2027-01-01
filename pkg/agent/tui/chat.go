@@ -3741,7 +3741,7 @@ func (m *chatModel) renderToolResult(entry *block, width int) string {
 	var lines []string
 	if isChildAgentTool(entry.toolName) {
 		lines = strings.Split(m.renderChildMessage(detail, max(width-indent, 1), failed), "\n")
-	} else if entry.toolName == string(contracts.LearnFromExperienceTool) {
+	} else if entry.toolName == string(contracts.LearnFromExperienceTool) || entry.toolName == string(contracts.ConcludeLearningsTool) {
 		lines = m.renderLearningResult(detail, max(width-indent, 1), failed)
 	} else {
 		lines = strings.Split(lipgloss.Wrap(detail, max(width-indent, 1), ""), "\n")
