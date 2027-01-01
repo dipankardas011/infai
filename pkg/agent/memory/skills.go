@@ -1,5 +1,5 @@
 // Skills are scanned from disk at session start and loaded by exact name via
-// read_skill, never by free-path traversal. The package overview is in doc.go.
+// read_skill, never by free-path traversal.
 
 package memory
 

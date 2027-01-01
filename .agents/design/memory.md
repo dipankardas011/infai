@@ -1,11 +1,6 @@
 # InfAI long-term memory — design
 
-Status: **as built on 2026-12-19** (branch `feat/infaiw-memory`, PR #81, issue #80). Sections 1–8 describe the code as it is. Sections 9–12 are the plan for what comes next. The doc was frozen on 2026-11-30; later design changes are listed under Changes at the bottom. Tuning values (thresholds, caps, weights) may change without counting as a design change.
-
-Research prototypes (`go run` each; both exit non-zero on regression). Both predate the final model and show the retrieval maths, not the data model:
-
-- `.agents/research/vectorazation/memory_recall_bm25f.go`: recall (BM25F, coverage gate, one-hop links, scope).
-- `.agents/research/vectorazation/memory_knn_autonomy.go`: cosine kNN support mass + per-subject Wilson record (an earlier self-learning idea; section 9 uses neither).
+Status: **as built in `infaiw-v0.43.0`** (issue #80). Sections 1–9 describe the code as it is and why its numbers were chosen. Sections 10–12 are what is still open. Earlier designs are in the git history of this file.
 
 ## 1. Principles
 
@@ -221,7 +216,7 @@ Brief text is always CDATA (`contracts/project_brief.go`), so newlines stay read
 
 **Clients.** The TUI shows recall under the message, `󰧑 project brief updated · rev N` for an update, and a learning job block (kind, observed, context, why, hint, related, similar memories, brief rev). `/report` shows the same as labelled "added by the harness" blocks; the REPL history prints one line each.
 
-**A memory is not injected twice (N6, built).** A repeat spends context on text the model already has and takes one of the 3 places from another memory.
+**A memory is not injected twice (#90).** A repeat spends context on text the model already has and takes one of the 3 places from another memory.
 
 1. `engine.Chat` asks the session for the memories in the `MemoryRecall` blocks of its active history (`InjectedMemories`). Resume, a branch change and both compactions replace that history, so there is no separate list to keep in sync. After a compaction, only what is still there counts.
 2. The engine keeps the ids whose stored title, description, condition and exception still equal the injected ones. A memory that changed is injected again.
@@ -266,7 +261,7 @@ learn_from_experience({"continue_token": "bf365259"})    // submits the held rep
 
 ### 8.1 Agent kind and wiring
 
-- `contracts.ExperienceLoopAgent`, started by `createLearningSession` (`engine/learning.go`) on the parent's provider and model, with the parent's project and cwd. 30 turns, no compaction, no persona.
+- `contracts.ExperienceLoopAgent`, started by `createLearningSession` (`engine/learning.go`) on the parent's provider and model, with the parent's project and cwd. 30 turns, no compaction. No persona: it would leak into what the loop learns, which must come from the report alone.
 - Its learning mode (9.4) is saved in the session meta as `learning_mode` and picks the HITL policy (8.7), for a new loop and for a reopened one.
 - **Session side** (`memory.Stager`, built in `NewSession`): holds only the draft, the current impacts, whether the job concluded, and the outcome — like a git staging area.
   - `current_staged_learnings` and `clear_staged_learnings` are answered locally, by `Stager.Staged()` and `Stager.Clear()`.
@@ -387,7 +382,7 @@ A topic is not stored. Each new report finds its own: the lines of the project's
 
 - A same-topic pair scored above an unrelated one in 97.9% of cases with cosine, 92.6% with BM25 and 89.6% with BM25 coverage, so BM25 is not used here.
 - 0.50 is strict: about two thirds of same-topic pairs are missed. A missed clean job only means more asking; a missed correction is not seen by the gate.
-- The cutoff was chosen on the texts it was measured on. Measure again once the journal holds real lines: every `observed` is kept, so scores can be recomputed.
+- The cutoff was chosen on the texts it was measured on. Measure again once the journal holds real lines (#91): every `observed` is kept, so scores can be recomputed.
 
 ### 9.2 Signals the harness must record first
 
@@ -410,7 +405,7 @@ A topic is not stored. Each new report finds its own: the lines of the project's
 - Nothing is written when a job stages nothing, runs out of turns, fails or is canceled before saving. The session records how it ended.
 - **Clean** = `saved` with 0 corrections; derived, not stored. It measures trust, not the quality of a memory: never rank memories by it. Only guided clean saves earn trust (9.4). A clean self-learning save neither earns nor breaks it, because its countdown can run out with nobody looking; one with a correction still breaks it.
 
-**Usage counters (built).** `objects/memories/<uuid>.stat`, one small JSON file next to each memory that was used. A counter that never went up is left out.
+**Usage counters (built).** `objects/memories/<uuid>.stat`, one small JSON file next to each memory that was used. A counter that never went up is left out. Counters and not a log, because a log with a size limit would drop the last use of exactly the rarely used memories.
 
 ```json
 {"injected":{"count":12,"last":"…"},"recalled":{"count":3,"last":"…"},"opened":{"count":1,"last":"…"}}
@@ -478,9 +473,9 @@ The numbers are constants in `memory/self_learning.go`. The model missing or fai
 
 **Countdown** (`self_learning` only, `session/learning_countdown.go`). The approval carries `expires_at`, 30 s ahead. The session approves it when the time is up, with or without a client. The `hold` decision clears `expires_at` and changes the mode to guided; every client then gets the same approval again.
 
-### 9.5 Next steps for learning
+### 9.5 Near-duplicates and more autonomy
 
-**Near-duplicates (N5, built).** A second memory for a stored rule splits its evidence and crowds recall. The loop gets the closest memories and experiences in its first message, with enough text to see that a rule is already stored (8.2), and decides itself: nothing, update or add (8.6). There is no cutoff and no check when a memory is staged.
+**Near-duplicates (#89).** A second memory for a stored rule splits its evidence and crowds recall. The loop gets the closest memories and experiences in its first message, with enough text to see that a rule is already stored (8.2), and decides itself: nothing, update or add (8.6). There is no cutoff and no check when a memory is staged.
 
 - Tried live with `deepseek-flash`, one run each: a new rule was added, the same rule in other words saved nothing, the same rule with an exception updated the stored memory, and a related but different rule was added.
 - This is advice, and the loop can ignore it. In `self_learning`, adding runs alone while updating asks, so a duplicate can still slip in. If duplicates show up, compare a staged memory with the stored ones and let `conclude_learnings` ask the user when a match stays.
@@ -488,7 +483,7 @@ The numbers are constants in `memory/self_learning.go`. The model missing or fai
 - Compare memory text with memory text: a report against a related memory scored only 0.20–0.37.
 - A match can only be a hint, never an automatic merge: a report that said the opposite of a memory scored close to one that agreed (0.71 and 0.86).
 
-**More autonomy (N10).** For now updates, deletes and briefs ask. Open them once self-learning has proven itself. An update replaces a stored rule and cannot be undone, and similarity cannot catch a contradiction.
+**More autonomy (not planned yet).** For now updates, deletes and briefs ask. Open them once self-learning has proven itself. An update replaces a stored rule and cannot be undone, and similarity cannot catch a contradiction.
 
 ### 9.6 Past guidance (built)
 
@@ -557,61 +552,28 @@ What to understand instead: …
 
 Guidance followed by a saved report leaves two journal lines, `declined` and `saved`: the agent did need help.
 
-## 10. Lifecycle: forgetting what is not used (next)
+## 10. Lifecycle: forgetting what is not used (#92, not built)
 
-**Why.** Like a person, memory should let go of what is never used. Without it the store only grows, and old memories compete with useful ones for the 3 places under a message. Relevance cannot be read from the memory itself, so its use has to be recorded first. That is what the usage counters are for (N1, 9.2), and why N9 waits for them.
+**Why.** Like a person, memory should let go of what is never used. Without it the store only grows, and old memories compete with useful ones for the 3 places under a message. Relevance cannot be read from the memory itself, so its use has to be recorded first. That is what the usage counters are for (9.2), and why forgetting waits for their data.
 
-1. **Record (N1, built)**: each memory counts how often it was injected, returned by `recall_memories` and opened with `inspect_memory`, and when each last happened. Opened says more than injected: injection only means that words matched.
-2. **Forget (N9)**: a memory not used for a long time becomes `dormant`. It is no longer injected, but `recall_memories` still finds it, and using it wakes it up.
+1. **Record (built)**: each memory counts how often it was injected, returned by `recall_memories` and opened with `inspect_memory`, and when each last happened. Opened says more than injected: injection only means that words matched.
+2. **Forget**: a memory not used for a long time becomes `dormant`. It is no longer injected, but `recall_memories` still finds it, and using it wakes it up.
 3. **Never delete by itself**: rarely needed is not the same as wrong. Deleting stays a `delete_memory` that asks, also when the user says "forget this".
 
 How long "a long time" is comes from real usage data, not a guess.
 
 Growth is already limited in one way: repeats add no experiences, and uncited experiences are deleted at commit.
 
-## 11. Status and next tasks
+## 11. Open work
 
-### Done (PR #81, through `0c03d41`)
-
-- Store: objects, links, projects, persona, briefs, journaled commits with rollback and recovery.
-- Projects for sessions; patch `000001`; new-session page.
-- Recall: BM25F, coverage gate, `generalizes` hop, injection as `MemoryRecall`; golden tests.
-- Main-agent tools: `recall_memories`, `inspect_memory`, `learn_from_experience`.
-- `experience_loop`: Stager + engine `DraftEditor` over `learning_request` / `learning_result`; 14 tools; harness id checks; impacts; conclude saves and rebuilds the indexes.
-- Saved report to the parent; brief updates pushed to running interactive sessions.
-- Typed `MemoryRecall`, `ProjectBriefUpdate`, `LearningJob`; `withHarnessBlocks`; CDATA briefs.
-- TUI, REPL and `/report` rendering of all of it.
-- Semantic search with `blink-8M` in every search an agent asks for (5.2).
-- Self-learning: learning journal, gate, two policies, countdown, `clear_staged_learnings` (8.7, 9).
-
-### Next — in this order
-
-| # | Work | Why |
+| Issue | Work | Waits for |
 |---|---|---|
-| N0 | Trial on real sessions: done. Tried live: learning jobs that save, with the journal in place, the countdown, Guidance and past guidance | shows the whole path works with a real model |
-| N1 | Usage counters per memory (9.2, 10): built | shows which memories are used, so unused ones can be forgotten (N9) |
-| N2 | Permanent store tests (below): built, `pkg/agent/store/memory_commit_test.go` | self-learning saves with nobody watching and has no undo |
-| N3 | Learn / Guidance at `learn_from_experience` (9.7): built | the decision to learn belongs at the door, and every refusal carries a reason |
-| N4 | Past guidance returned to the agent before the approval (9.6): built | each Guidance improves the next job on that topic |
-| N5 | Near-duplicates: the loop starts with the closest memories and experiences in readable form (8.2, 9.5): built | avoids a second memory for a stored rule |
-| N6 | Do not inject a memory the session already holds (6): built | saves context and leaves room for a new memory |
-| N7 | Dropped: asking the user for more turns | the limit of 30 turns is high enough |
-| N8 | Topic cutoff: partly done. 0.50 was measured on 26 texts (9.1); watch it and measure again on real journal lines | too low lets topics share a record, too high means self-learning never starts |
-| N9 | Forget unused memories (10) | after N1 has data |
-| N10 | More autonomy: updates, deletes and briefs (9.5) | later, documented only |
-| N11 | Oversight of self-learning (9.4): built | a trusted topic kept itself trusted with nobody looking |
+| #91 | Measure the topic cutoff of 0.50 again (9.1). Too low lets topics share a record, too high means self-learning never starts | real journal lines |
+| #92 | Forget unused memories (10) | real usage counts |
 
-**How N2 is tested.** Every test uses a real store in a temporary folder and compares all its files, byte by byte, with a copy taken before.
-
-| Case | How | Expected |
-|---|---|---|
-| A write fails | make one folder read-only, then `Apply`: the journal, the first, the second or the last write fails | `Apply` returns an error, the files are as before, the next `Apply` works |
-| Crash in the middle | write `commit.json` with the before-images, do only the first k writes, reopen the store; repeat for every k, with adds, updates and deletes | the files are as before and `commit.json` is gone |
-| Crash after the last write | the same with every write done but `commit.json` still there | rolled back as well |
-| The rollback fails too | make the folder read-only before the rollback | writes are refused, reads work, a restart repairs the store |
-| Damaged `commit.json`, or a path leaving the store | open the store | it refuses to open and changes nothing |
-
-Known quirks to fix along the way: foreground tool messages are appended after the dispatch loop, so they can come out of tool_calls order; `pkg/agent/memory/skills.go` still refers to the deleted `doc.go`.
+- Recheck the past guidance weights on real guidance (9.6).
+- Watch for duplicate memories; the fallback is in 9.5.
+- Known quirk: foreground tool messages are appended after the dispatch loop, so they can come out of `tool_calls` order.
 
 ## 12. Deferred
 
@@ -620,72 +582,3 @@ Known quirks to fix along the way: foreground tool messages are appended after t
 - Multi-process safeguards (a single infaiw process is assumed).
 - Secret scan of reports and drafts.
 - Memory poisoning beyond v1: relies on HITL and reference-data framing. A self-learning job adds project and shared memories without review; updates, deletes and briefs ask.
-
-## Changes
-
-- 2027-01-01 (near-duplicates): the first message of a loop now carries description, condition and exception of the similar memories, and the similar experiences (8.2). This replaces the planned cosine check in `add_memory` (9.5). The word-based `Hit.NearDuplicate`, which only tests read, is removed.
-- 2027-01-01 (past guidance): a report similar to one the user gave guidance on is held, and the agent reads that guidance before the card opens (9.6). `learn_from_experience` now takes `new_report` or `continue_token` (7); chats with the old format still display. The plan to show the guidance on the card and to the loop is dropped: the main agent is the one that can correct the report.
-- 2026-12-31 (oversight of self-learning): a trusted topic is still checked by the user now and then. Only guided clean saves earn trust, 16 of them; at most 10 self-learning saves run in a row; 1 in 5 of the remaining reports is guided at random (9.2, 9.4). Before, self-learning saves counted as clean, so a trusted topic kept itself trusted with nobody looking. The journal grows from 100 to 500 lines, because with 100 the new rule would ask almost every time once a project has several topics.
-- 2026-12-29 (usage counters): the planned `usage.jsonl` log becomes one `.stat` file per memory with a count and last time for injected, recalled and opened (9.2, 10). A bounded log would drop the last use of exactly the rarely used memories, and forgetting needs no history per session.
-- 2026-12-28 (self-learning built): the gate compares a report with the learning journal instead of stored memories, per topic at cosine 0.50, and needs 16 clean jobs in a row; the Wilson bound, the three checks and the phases are gone (9.1, 9.4, 9.5). Two loop policies by mode, saved in the session meta (8.7). A self-learning job may also add shared memories alone; updating a stored one asks. Undo is dropped; `clear_staged_learnings` empties a draft. `saved` lines gain `mode` and `observed` (9.2). `mode` now travels in the arguments of `learn_from_experience`, always overwritten by the harness. 30 s countdown with `hold` (9.4, 9.7). Custom policies can no longer change `learn_from_experience`. Next steps decided: the usage log exists so that unused memories can be forgotten (10), past guidance comes back without a tool call and near-duplicates use cosine (9.5), a held memory is not injected twice (6), and asking for more turns is dropped (9.6 removed).
-- 2026-12-27 (Learn or Guidance): `learn_from_experience` offers Learn and Guidance, two questions limited to 150 and 250 characters (9.7). The guardian approval at `conclude_learnings` is dropped with its policy, view, four-field form and Discard: concluding is execution, so the loop keeps Approve / Deny / Deny With Reason. N3 updated.
-- 2026-12-26 (learning journal): `learning.jsonl` is now one file per project under `objects/learning_journal/`, at most 100 lines, with two outcomes, `saved` (with `corrections`) and `declined` (9.2). Trust comes from clean jobs (9.4). Dropped: the memory ids, `decided_by`, `touched_ids`, `guidances`, `gate`, the other outcomes and the in-memory indexes.
-- 2026-12-26 (semantic search, two learning modes): `blink-8M` replaces BM25 in `NewLearningJob`, both loop searches and `recall_memories`; BM25 stays for auto-injection and as the fallback (5.2). Self-learning is redesigned (9.1–9.5, 9.7): the engine picks `guided_learning` or `self_learning` once, at `learn_from_experience`, with a 30 s countdown there and none at conclude; group = project to start; a self-learning job only adds project memories alone. The TF-IDF support mass is gone; the similarity cutoff is left to shadow data.
-- 2026-12-24 (guardian approval): the old Learn/Guidance form, dropped in the 2026-12-19 rewrite, comes back as the guardian approval (9.7): a code-only `guardian` policy decision on `conclude_learnings`; the engine answers `ask | allow` and never denies; buttons Learn (= approve), Guidance (= deny with reason; the form only structures the reason text as markdown headings), Discard (new); no plain Deny; no cap on Guidances; the view shows every field of every item; TUI only. `learning.jsonl` gains outcome, `decided_by`, `touched_ids`, `guidances`, `gate` (9.2). The gate's cosine is TF-IDF over the recall tokenizer; Wilson numbers computed at z = 1.645 (9.4). N1, N3 updated.
-- 2026-12-19 (rebuild, as built in PR #81): sections 2–8 rewritten to match the code; 9–12 turned into the next plan.
-  - **Store**: objects are JSON under `objects/{memories,experiences,project_brief}`; one root `edges.jsonl`; `commit.json` journal with before-images (no `jobs/<id>/`, no `mappings/`, no `orphaned/`, no per-project `BRIEF.md`). Uncited experiences are deleted at commit. `Check` / `Apply` over one `store.Change`.
-  - **Links**: `related` removed; `generalizes`, `evidenced_by`, `brief_source` remain, with no-cycle and per-memory limits checked at every commit.
-  - **Briefs**: five capped sections instead of free text; the store bumps the revision.
-  - **Loop tools**: `similar_learnings`, `revisit_learnings`, `stage_learning`, `conclude_learning` replaced by 13 small tools (8.3). `create/refine/supersede/retire/revalidate` became add/update/delete of memories and experiences. Read-before-write snapshots and discard reasons are gone; the harness checks ids instead and guides the model.
-  - **Wiring**: the session's `Stager` holds the draft; the engine builds a `DraftEditor` per request (`learning_request` / `learning_result`). The `Backend` interface is gone.
-  - **Approval**: Learn/Guidance form replaced by per-tool HITL in the loop (8.7); one approval per job is planned (N3).
-  - **Report**: the parent gets a saved report (8.5) instead of titles only.
-  - **Brief updates** built: one-slot mailbox, pushed after conclude to interactive sessions on the project, never starting a turn (6).
-  - **Typed harness fields**: `ProjectBriefUpdate` and `LearningJob` join `MemoryRecall`; `withMemoryRecall` became `withHarnessBlocks`; briefs are CDATA.
-  - **Not built from the old plan**: `usage.jsonl`, `learning.jsonl`, past guidance, near-duplicate marking. Now tasks N1, N4, N5.
-
-### Before the rebuild
-
-
-- 2026-11-30: dependents of a refined/retired memory (generalizing/related memories, the brief) are resolved in the same `experience_loop` job; `stage_learning` reports `pending_impacts` and `finish` is blocked until they are resolved (8.3.1, layer 2 check 7). `needs_review` is now only for impacts a job cannot resolve. Memories have no status field.
-- 2026-11-30 (line-by-line review): scope is the model's choice written by the harness (2.1); experiences have a derived summary and their own index (2.2, 8.2); dependents of a retired memory can't be revalidated (8.3.1); retiring a dependent also doesn't cascade (2.5, 8.3.1); promotion of an existing memory = `refine` with `scope: "shared"` (section 4, 8.3, layer 2 check 1); an unchanged brief resubmission doesn't bump the revision (8.3, 8.10); the latest brief comes back in `validation_failed` (8.6, check 4); a user scope change on the Learn form re-runs layer 2 (8.9); `undo` is phase 2 only.
-- 2026-12-01 (task 1, daemon memory footprint): orphaned experiences are invisible to the engine and never re-adopted; the seeded scan no longer searches `orphaned/` (3, 8.2, 10). The in-memory state keeps memories without `body` and active experiences as ids only; full objects are read from disk on demand.
-- 2026-12-03 (task 3, UX review): project names move to one `store.Root()/projects.json` registry and `project.json` is dropped; a project folder is only `proj_<uuid>/` (3, 4). The session name is required. There is no "no project" choice and a create request must carry a project; the TUI preselects the cwd's project or a new one named after the cwd's last folder (`/` → `root`); screen order is name → project → model (4). Old sessions are migrated by the new boot-time patch runner, `pkg/agent/patches` (sequential versions recorded in `store.Root()/patches.json`).
-- 2026-12-05 (patches are time capsules): patch 0001 moved from application code to raw files. It reads and writes the on-disk shape as it was when it shipped (`sessions/<id>/session.json`, `projects.json`) and imports nothing from this repository, so a later release can reshape `pkg/agent/store` without breaking it; rewriting a session keeps the keys it does not own. `Apply` takes only the harness root and runs before any store is opened (4).
-- 2026-12-05 (task 3 follow-ups): name and project share one new-session page; names are capped at 70 characters in the TUI and the engine; the ctrl+d page and `/report` show the session's project (4).
-- 2026-12-05 (task 2): the near-duplicate line is a field-weighted share without idf, ≥ 0.25 (5.6). An idf-weighted share drifted with corpus size and a share over title/description/condition only did not separate paraphrases from related-but-different text. The golden set gained cases for a session with no project, Porter inflections, the budget, near-duplicates and cross-project labels; the prototype's `supersedes` case became old wording kept in a refined memory's triggers.
-- 2026-12-05 (task 5, recall injection): recall runs only on the HTTP chat path (`engine.Chat`) under a 2 s budget and never blocks the message. `Content` keeps only the human text; the recall is a structured harness-only `MemoryRecall` snapshot, rendered into a `<memory_recall>` section appended to the same user message by each adapter (6). Memories are named by uuid in the prompt; session refs (`M1`, `E1`) and the persisted ref map are dropped (6). The 202 reply carries no memory status. Not re-injecting a memory the session already has is deferred (5, 6).
-- 2026-12-06 (task 4, persona + brief): the system prompt carries `<user_persona>` right after the risk rules and `<project_brief rev="N">` after the environment, both inserted as written and left out when empty; sidecars get them too (6). The persona is the user's own text, so it is not escaped; the brief is written by `experience_loop` from session content, so task 7 must reject tags in it at commit. `PERSONA.md` is capped at 2000 chars. `GET /v1/persona` only says whether it exists (200 / 404, no body); `POST /v1/persona` saves it (204, or 400 when blank or too long). While it is empty the TUI opens a persona page first (half-screen text box, ctrl+s save, esc skip and ask again next launch) and holds back the page and command it was about to run (1). The `<project_brief_update>` notification is deferred to tasks 7/8, the first code that can change a brief (6).
-- 2026-12-06 (task 6, main-agent memory tools): the three tools are served by the engine over `aeComms` rather than executed in the session, because the engine holds the index, the store and the usage logs and takes the scope from the session's own meta (`memory_request` / `memory_result`, correlated by `ReplyFor`). `recall_memories` drops the `tags` parameter — tags are a ranked field, so the words in the query already match them — and answers "no memories matched" as text. `inspect_memory` returns `<memory_inspect>` with the memory's stored scope, the body and its links named from its own side (`broader`, `narrower`, `related`) with each other memory's title; experiences are not shown to the main agent, only `experience_loop` reads them, and writes one `inspected` usage line. `learn_from_experience` ships as schema and prompt rule only; the engine answers "not available yet" until task 7. Only interactive sessions get the tools (7).
-- 2026-12-06 (task 7 naming): the `experience_loop` read tools are `similar_learnings(query)` and `revisit_learnings(ids[])`, not `recall_memories` / `inspect_memory`; they differ from the main agent's tools (experiences included, up to 3 ids) and a shared name would collide in HITL policies, the TUI and the timeline (2.2, 8.1).
-- 2026-12-06 (task 7 split): 7a delivers a loop that works end to end without writing memories: kind, experience index, engine-owned spawn and wait, seeded message, the two read tools and `conclude_learning(discard)`; 7b adds staging, `finish`, read-before-write and validation. The experience index is built with the memory index in `rebuildMemoryIndex()` from the active experience files, and keeps ids, scopes and term statistics only; text is read from disk on demand (2.2, 8.1).
-- 2026-12-06 (task 7a): the 7a seed carries the report, similar memories and experiences (near-duplicates in full), the brief with its sources, `needs_review` links (titles and ids) and the tag vocabulary; past guidance, same-broader titles, the format example and review items in full only matter once the loop writes and move to 7b. Canceling the parent's turn, closing the parent, a plain answer, the turn limit or a provider error all settle the job as "learning ended without a decision; nothing was written". A loop session cannot be closed, canceled, messaged or resumed directly (8.1, 8.2, 8.11).
-- 2026-12-07 (task 7a, indexes): the memory and experience indexes are one `memory.Indexes` snapshot behind a single atomic pointer, swapped together by `rebuildMemoryIndex()`; each keeps its own BM25 statistics so long experience text cannot shift memory recall's calibrated thresholds (2.2, 5).
-- 2026-12-09 (experiences that do not grow without limit; applies from 7b unless noted):
-  - `reinforce` is replaced by `supersede`: a better incident replaces the old experience and its evidence links move to the new one. Plain repeats are discarded, and no repeat counter is kept (2.5, 2.6, 8.3, 8.5).
-  - Every impact is resolved in the same job, in every scope and through the cascade; `needs_review` and the seeded review items are gone. Projects are not treated differently (1, 4, 8.3.1).
-  - Experiences gain `summary` and `keywords` written by the loop (keywords editable on the Learn form), no title, and their text limit drops from 3000 to 1000 chars (2.2).
-  - The experience index stays, because memory search alone misses repeats worded differently, but becomes a compact fielded posting-list index with anchor text from the citing memories. This part is 7a (5.1).
-  - Asking the user for more turns at the limit is planned with self-learning (9.6).
-- 2026-12-09 (open points settled; applies from 7b):
-  - `supersede` merges: the new experience keeps what is still valid in the old ones. At most 5 experiences per memory (2.5, 2.6, 8.7). Replaced experiences become orphans through the existing commit step.
-  - `stage_learning.brief` becomes `briefs`, one entry per affected project; `unchanged` marks a brief that still holds (8.3).
-  - The loop searches all projects + shared before deciding the scope, and impacts are shown one step of the cascade at a time (4, 5.1, 8.2, 8.3.1).
-- 2026-12-09 (task 7a as built): `experience_loop` uses the foreground sidecar messages and result path with its own acceptance check. This replaces the engine-owned wait, the job registry and the `learning_spawned` / `learning_result` / `learning_ended` messages of the 2026-12-06 entries. A plain answer no longer ends the job: the loop is told to conclude until its turns run out (8.1, 8.11).
-- 2026-12-09 (reread): stale text corrected: the `recall_memories` tag filter, the prompt section as shipped, the recall panel in the TUI, who sees experiences (2, 2.1, 6, 7).
-- 2026-12-10 (task 7b as built): small differences from the plan: `supersede` is a plain id list; `briefs[].sources` may name `new:<index>`; `revalidate` alone is rejected; past guidance moves to task 8; the format example is in the system prompt; a draft overtaken by another job's commit is dropped (8.2, 8.3, 8.7). The experience search gate is 0.15 (5.1).
-- 2026-12-10 (7b review): the secret scan is removed and deferred (8.7, 12). `rebuildMemoryIndex()` runs one at a time, so a slow rebuild cannot put an older snapshot over a newer one.
-- 2026-12-10 (7b review, wiring): the loop's tools no longer go to the engine and back (`learning_request` / `learning_response` removed); the job knows its own outcome and is the acceptance check. `learn_from_experience` is sent by `delegate.RequestLearning`, beside `RequestSidecar`. The loop has no compaction (8.1).
-- 2026-12-11 (7b review, ownership): this replaces the first half of the entry above. The store and the indexes belong to the engine only, so `learning_request` / `learning_response` are back, now carrying the state of the loop. The loop keeps only what it has seen, its draft and its outcome. Finish shows every unopened near-duplicate, not only those committed since the job started (8.1, 8.7).
-- 2026-12-11 (cleanup): the unused `corrected` usage event is removed. A rollback that cannot write an old file back now reports it and keeps its journal. The loop's code is in `memory/learning_tools.go`, `learning_handler.go` and `learning_check.go`.
-- 2026-12-11 (loop prompt): the `experience_loop` prompt is built by `prompts.GetExperienceLoopSystemPrompt()` in tagged sections, and its rules are ordered, first match wins (8.5).
-- 2026-12-11 (loop prompt, three things): the prompt is built around experience, memory and brief, one line each. It is kept short: what the tool schemas and the answers of the engine already say (field limits, links, the complete draft, how to resolve an impact) is not repeated in it. The brief is decided separately from the memory, so a draft that only updates the brief is possible when the rule is already covered (8.5).
-- 2026-12-12 (loop persona): `experience_loop` does not get the user persona. In its prompt it would leak into what the loop learns, which comes from the calling agent's experience alone (2).
-- 2026-12-13 (experience index): experiences are indexed only by `summary` (weight 2) and `keywords` (weight 3); the body and the citing memories' anchor text are no longer indexed, so the index is about 3× smaller. The coverage gate drops from 0.15 to 0.12, between 0.17 (lowest right) and 0.07 (highest wrong) on the golden incidents (2.2, 5.1).
-- 2026-12-13 (created ids): a memory a draft creates gets its id at its first stage, shown in the answer, and later stages pass it back; `new:<index>` is gone, so a link or brief source is always a real id (8.3). The brief text is no longer checked for markup tags.
-- 2026-12-13 (save with approval): `conclude_learning(finish)` now saves, after the user approves the tool call; a decline goes back to the loop with its reason. `stage_learning` also runs the whole-draft checks, so the draft is valid before anyone is asked (8.8).
-- 2026-12-13 (first user message): the loop's first message is built as one `encoding/xml` struct (`userMessageXML`) instead of concatenated tags; code calls it the user message, not the seed (8.2).
-- 2026-12-13 (loop tools): the experience_loop's tools follow the memory tools' pattern: the engine answers each with its own method, and the memory package gives plain functions over the store (`CheckDraft`, `PendingImpacts`, `ValidateDraft`, `DraftChangeSet`, `OpenLearning`, `OpenBrief`, `FindSimilarLearnings`); `LearningHandler` is gone. A refused `learn_from_experience` now reaches the caller as an error instead of a nil id. `LinksTo` is sorted, so what the loop is shown keeps one order from run to run.
-- 2026-12-13 (experience file): `what_happened` and `why_it_matters` move from the frontmatter into the markdown body as `## What happened` and `## Why it matters`; `session_id` is removed, as nothing read it (2.2).
-- 2026-12-13 (experience body): what happened and why it matters are stored as one markdown body; the loop still stages them as two fields, joined on save under the headings `## What happened` and `## Why it matters`; the store treats the body as one text. Experiences lose `scope`: only memories carry one (2.2, 5.1).
-- 2026-12-12 (fresh feature, no compatibility kept): `Commit` checks every rule itself in one `validateChange`, so `Check` takes no callback, and it creates and removes its own `jobs/<id>/` folder (`CreateJob`, `DiscardJob` and `ChangeSet.JobID` are gone). Unused guidance and undo leftovers are removed; task 8 and phase 2 add their own fields (3). The brief's `keep_text` is `unchanged`. Session constructors take what every session needs as arguments and the rest as grouped options (`WithParent`, `WithSidecarLoop`, `WithExperienceLoop`, `WithMCPServers`, `WithBrowser`, `WithMemoryContext`) (8.1). The live event `sidecar_status` is `child_status`; it is never saved, so no patch is needed.
