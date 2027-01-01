@@ -292,62 +292,94 @@ func ExperienceLoopTools() []contracts.Tool {
 func LearnFromExperienceTool() contracts.Tool {
 	return contracts.Tool{
 		Name:        string(contracts.LearnFromExperienceTool),
-		Description: "Record something this session learned so a future session acts differently. It should be worth saving. A separate learning job runs on this report alone — it sees nothing else from this conversation. When the user answers with guidance.",
+		Description: "Report one lesson that should change how a future session acts. A separate job saves it and sees only this report. Send either new_report or continue_token.",
 		Parameters: contracts.ToolParameterObjectSchema(map[string]any{
-			"kind": map[string]any{
-				"type": "string",
-				"enum": []string{
-					string(contracts.LearningKindUserCorrection),
-					string(contracts.LearningKindSettledDecision),
-					string(contracts.LearningKindRootCause),
-					string(contracts.LearningKindFailureRecovered),
-					string(contracts.LearningKindProjectChange),
-					string(contracts.LearningKindUserPreference),
+			"new_report": contracts.ToolParameterObjectSchema(map[string]any{
+				"kind": map[string]any{
+					"type": "string",
+					"enum": []string{
+						string(contracts.LearningKindUserCorrection),
+						string(contracts.LearningKindSettledDecision),
+						string(contracts.LearningKindRootCause),
+						string(contracts.LearningKindFailureRecovered),
+						string(contracts.LearningKindProjectChange),
+						string(contracts.LearningKindUserPreference),
+					},
+					"description": "What kind of lesson this is.",
 				},
-				"description": "Why this learning exists: a user correction, a settled decision, a root cause found, a failure and its recovery, a change in project direction, or a user preference.",
-			},
-			"observed": map[string]any{
-				"type":        "string",
-				"description": "What concretely happened: the facts, and what the user said or did.",
-			},
-			"context": map[string]any{
-				"type":        "string",
-				"description": "The task or situation it happened in.",
-			},
-			"why_it_matters": map[string]any{
-				"type":        "string",
-				"description": "Why a future session would act differently knowing this.",
-			},
-			"principle_hint": map[string]any{
-				"type":        "string",
-				"description": "Optional draft principle: when X, prefer Y, unless Z.",
-			},
-			"applies_to": map[string]any{
-				"type": "string",
-				"enum": []string{
-					string(contracts.LearningAppliesToThisProject),
-					string(contracts.LearningAppliesToAnyProject),
-					string(contracts.LearningAppliesToUser),
+				"observed": map[string]any{
+					"type":        "string",
+					"description": "What happened: the facts and what the user said or did.",
 				},
-				"description": "Optional hint where the lesson holds: this project, any project, or the user.",
+				"context": map[string]any{
+					"type":        "string",
+					"description": "The task it happened in.",
+				},
+				"why_it_matters": map[string]any{
+					"type":        "string",
+					"description": "What a future session should do differently.",
+				},
+				"principle_hint": map[string]any{
+					"type":        "string",
+					"description": "When X, prefer Y, unless Z.",
+				},
+				"applies_to": map[string]any{
+					"type": "string",
+					"enum": []string{
+						string(contracts.LearningAppliesToThisProject),
+						string(contracts.LearningAppliesToAnyProject),
+						string(contracts.LearningAppliesToUser),
+					},
+					"description": "Where the lesson holds.",
+				},
+				"related_memory_ids": map[string]any{
+					"type":        "array",
+					"items":       map[string]any{"type": "string"},
+					"description": "Up to 3 memories this corrects or extends.",
+				},
+			}, []string{"kind", "observed", "context", "why_it_matters"}),
+			"continue_token": map[string]any{
+				"type":        "string",
+				"description": "Submits the held report unchanged, after you have read the past guidance.",
 			},
-			"related_memory_ids": map[string]any{
-				"type":        "array",
-				"items":       map[string]any{"type": "string"},
-				"description": "Optional ids of up to 3 memories you already saw that this learning corrects or extends.",
-			},
-		}, []string{"kind", "observed", "context", "why_it_matters"}),
+		}, nil),
 	}
 }
 
 const maxLearnField = 600
+
+func ParseLearnFromExperienceCall(tc contracts.ToolCall) (contracts.LearnFromExperienceCall, error) {
+	call, err := contracts.DecodeToolArguments[contracts.LearnFromExperienceCall](contracts.LearnFromExperienceTool, tc)
+	if err != nil {
+		return contracts.LearnFromExperienceCall{}, err
+	}
+
+	if call.NewReport == nil && call.ContinueToken == "" {
+		return contracts.LearnFromExperienceCall{}, errors.New("learn_from_experience: send either new_report or continue_token")
+	}
+	if call.NewReport != nil && call.ContinueToken != "" {
+		return contracts.LearnFromExperienceCall{}, errors.New("learn_from_experience: send new_report or continue_token, not both")
+	}
+
+	if call.NewReport != nil {
+		report, err := checkLearningReport(*call.NewReport)
+		if err != nil {
+			return contracts.LearnFromExperienceCall{}, err
+		}
+		call.NewReport = &report
+	}
+	return call, nil
+}
 
 func ParseLearnFromExperience(tc contracts.ToolCall) (contracts.LearnFromExperienceArgs, error) {
 	args, err := contracts.DecodeToolArguments[contracts.LearnFromExperienceArgs](contracts.LearnFromExperienceTool, tc)
 	if err != nil {
 		return contracts.LearnFromExperienceArgs{}, err
 	}
+	return checkLearningReport(args)
+}
 
+func checkLearningReport(args contracts.LearnFromExperienceArgs) (contracts.LearnFromExperienceArgs, error) {
 	if !validLearningKind(args.Kind) {
 		return contracts.LearnFromExperienceArgs{}, fmt.Errorf("learn_from_experience: kind %q is not one of user_correction, settled_decision, root_cause, failure_recovered, project_change, user_preference", args.Kind)
 	}

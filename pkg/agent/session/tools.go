@@ -149,6 +149,7 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 	return func(tcs []contracts.ToolCall) ([]contracts.ChatMessage, bool) {
 		toolMessages := make([]contracts.ChatMessage, 0, len(tcs))
 		turnCanceled := false
+		learningCalled := false
 		caller := delegate.Caller{
 			SessionID: s.meta.ID,
 			Comms:     s.aeComms,
@@ -195,9 +196,35 @@ func (s *InfaiAgentSession) GenToolCallDispatchHandler() func([]contracts.ToolCa
 
 			// Pre Dispatch!
 			switch tc.Function.Name {
-			case contracts.LearnFromExperienceTool:
-				if err := s.queryLearningMode(s.ctx, &tc); err != nil {
-					s.l.WarnContext(s.ctx, "learning mode unknown, using guided", "call_id", tc.ID, "error", err)
+			case contracts.LearnFromExperienceTool: // As sel_learning mode needs to be communicated via the HITL!
+				guidance, err := "", errors.New("learn_from_experience: one report per reply; send this one in your next reply")
+				if !learningCalled {
+					learningCalled = true
+					guidance, err = s.prepareLearning(s.ctx, &tc)
+				}
+
+				result := contracts.ToolExecutionResult{
+					Status:   contracts.ToolExecutionSuccess,
+					CallID:   tc.ID,
+					CallName: tc.Function.Name,
+				}
+
+				if err != nil || guidance != "" {
+					content := guidance
+					result.Output = content
+
+					if err != nil {
+						content = err.Error()
+						result.Status = contracts.ToolExecutionError
+						result.Error = content
+					}
+					toolMessages = append(toolMessages, contracts.NewToolMessage(tc.ID, content, result.Status))
+					s.publish(contracts.EventStream{
+						Kind:       contracts.EventToolResult,
+						Timestamp:  time.Now().UTC(),
+						ToolResult: &result,
+					})
+					continue
 				}
 			}
 

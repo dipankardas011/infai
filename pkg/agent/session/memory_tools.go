@@ -10,6 +10,7 @@ import (
 	"github.com/dipankardas011/infai/pkg/agent/comms"
 	"github.com/dipankardas011/infai/pkg/agent/contracts"
 	"github.com/dipankardas011/infai/pkg/agent/memory"
+	"github.com/dipankardas011/infai/pkg/agent/prompts"
 	"github.com/google/uuid"
 )
 
@@ -79,22 +80,47 @@ func (s *InfaiAgentSession) memoryToolExecution(ctx context.Context, tc contract
 	}
 }
 
-func (s *InfaiAgentSession) queryLearningMode(ctx context.Context, tc *contracts.ToolCall) error {
-	report, err := memory.ParseLearnFromExperience(*tc)
+func (s *InfaiAgentSession) prepareLearning(ctx context.Context, tc *contracts.ToolCall) (string, error) {
+	call, err := memory.ParseLearnFromExperienceCall(*tc)
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	if err := setLearningMode(tc, report, contracts.GuidedLearning); err != nil {
-		return err
+	if call.NewReport == nil {
+		heldReport, err := s.heldLearning.Take(call.ContinueToken)
+		if err != nil {
+			return "", err
+		}
+		return "", setLearningMode(tc, heldReport, heldReport.Mode)
 	}
 
-	payload, err := json.Marshal(comms.LearningModeQuery{Observed: report.Observed})
+	report := *call.NewReport
+	answer, err := s.queryLearningMode(ctx, tc.ID, report.Observed)
 	if err != nil {
-		return fmt.Errorf("encode learning mode query: %w", err)
+		s.l.WarnContext(ctx, "learning mode unknown, using guided", "call_id", tc.ID, "error", err)
+		answer = comms.LearningModeQueryResp{Mode: contracts.GuidedLearning}
 	}
 
-	callID := tc.ID
+	if len(answer.PastGuidance) == 0 {
+		s.heldLearning.Clear()
+		return "", setLearningMode(tc, report, answer.Mode)
+	}
+
+	report.Mode = answer.Mode // continue_token submits the report with this mode
+	token, err := s.heldLearning.Hold(report)
+	if err != nil {
+		return "", err
+	}
+
+	return prompts.PastGuidance(answer.PastGuidance, token)
+}
+
+func (s *InfaiAgentSession) queryLearningMode(ctx context.Context, callID, observed string) (comms.LearningModeQueryResp, error) {
+	payload, err := json.Marshal(comms.LearningModeQuery{Observed: observed})
+	if err != nil {
+		return comms.LearningModeQueryResp{}, fmt.Errorf("encode learning mode query: %w", err)
+	}
+
 	answers := make(chan comms.LearningModeQueryResp, 1)
 
 	unsubscribe, err := s.aeComms.Subscribe(comms.AgentCommKindLearningModeQueryResp, func(msg *comms.AgentComm) {
@@ -109,7 +135,7 @@ func (s *InfaiAgentSession) queryLearningMode(ctx context.Context, tc *contracts
 	})
 
 	if err != nil {
-		return fmt.Errorf("listen for the engine's learning mode: %w", err)
+		return comms.LearningModeQueryResp{}, fmt.Errorf("listen for the engine's learning mode: %w", err)
 	}
 
 	defer unsubscribe()
@@ -123,17 +149,17 @@ func (s *InfaiAgentSession) queryLearningMode(ctx context.Context, tc *contracts
 		ReplyFor: &callID,
 		Payload:  payload,
 	}); err != nil {
-		return err
+		return comms.LearningModeQueryResp{}, err
 	}
 
 	select {
 	case answer := <-answers:
 		if answer.Err != "" {
-			return errors.New(answer.Err)
+			return comms.LearningModeQueryResp{}, errors.New(answer.Err)
 		}
-		return setLearningMode(tc, report, answer.Mode)
+		return answer, nil
 	case <-ctx.Done():
-		return ctx.Err()
+		return comms.LearningModeQueryResp{}, ctx.Err()
 	}
 }
 

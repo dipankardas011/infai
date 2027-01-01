@@ -214,12 +214,16 @@ func (e *InfaiAgentEngine) handleLearningRequest(sessionID uuid.UUID, request me
 
 func (e *InfaiAgentEngine) AEHandleLearningModeQuery(msg *comms.AgentComm) {
 	var query comms.LearningModeQuery
-	var resp comms.LearningModeQueryResp
+	resp := comms.LearningModeQueryResp{Mode: contracts.GuidedLearning}
 
-	if err := json.Unmarshal(msg.Payload, &query); err != nil {
-		resp = comms.LearningModeQueryResp{Mode: contracts.GuidedLearning, Err: err.Error()}
+	err := json.Unmarshal(msg.Payload, &query)
+	if err != nil {
+		resp.Err = err.Error()
 	} else {
-		resp.Mode, err = e.learningModeFor(msg.From, query.Observed)
+		resp.Mode, resp.PastGuidance, err = e.learningModeAndGuidance(msg.From, query.Observed)
+		if err != nil {
+			resp.Err = err.Error()
+		}
 	}
 
 	payload, err := json.Marshal(resp)
@@ -238,22 +242,27 @@ func (e *InfaiAgentEngine) AEHandleLearningModeQuery(msg *comms.AgentComm) {
 	}
 }
 
-func (e *InfaiAgentEngine) learningModeFor(sessionID uuid.UUID, observed string) (contracts.LearningMode, error) {
+func (e *InfaiAgentEngine) learningModeAndGuidance(sessionID uuid.UUID, observed string) (contracts.LearningMode, []contracts.PastGuidance, error) {
 	sess, ok := e.Session(sessionID)
 	if !ok {
-		return contracts.GuidedLearning, errors.New("the session is no longer open")
+		return contracts.GuidedLearning, nil, errors.New("the session is no longer open")
 	}
 
 	entries, err := e.memoryStore.LearningJournalEntries(sess.Meta().ProjectID)
 	if err != nil {
-		return contracts.GuidedLearning, err
+		return contracts.GuidedLearning, nil, err
+	}
+
+	pastGuidance, err := e.semanticSearch.PastGuidance(observed, entries)
+	if err != nil {
+		return contracts.GuidedLearning, nil, err
 	}
 
 	canSelfLearn, err := e.semanticSearch.CanSelfLearn(observed, entries)
 	if err != nil || !canSelfLearn {
-		return contracts.GuidedLearning, err
+		return contracts.GuidedLearning, pastGuidance, err
 	}
-	return contracts.SelfLearning, nil
+	return contracts.SelfLearning, pastGuidance, nil
 }
 
 func (e *InfaiAgentEngine) AEHandleLearnFromExperienceDeclined(msg *comms.AgentComm) {
