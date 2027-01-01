@@ -392,7 +392,7 @@ A topic is not stored. Each new report finds its own: the lines of the project's
 | Memory injected, recalled or opened | usage counters | usefulness, lifecycle |
 | Later correction: a memory updated or deleted after it was injected | not recorded | demotion |
 
-**Learning journal (built).** `objects/learning_journal/<project-uuid>.jsonl`, one file per project, newest line last, at most 100 lines: a write past the limit drops the oldest. Harness-read only; deleting it loses history, not memory. It is outside the memory commit: a failed journal write is logged and the memory stays saved.
+**Learning journal (built).** `objects/learning_journal/<project-uuid>.jsonl`, one file per project, newest line last, at most 500 lines: a write past the limit drops the oldest. Harness-read only; deleting it loses history, not memory. It is outside the memory commit: a failed journal write is logged and the memory stays saved.
 
 ```json
 {"ts":"…","outcome":"saved","mode":"guided_learning","session_id":"<loop>","corrections":2,"observed":"…"}
@@ -402,7 +402,7 @@ A topic is not stored. Each new report finds its own: the lines of the project's
 - `saved`: written by the engine right after `conclude_learnings` saves. `mode` comes from the loop's meta and `observed` from its report; without `observed` no later report could match the line. `corrections` counts the user's Deny and Deny With Reason inside the loop; their reasons are not stored.
 - `declined`: the user answered `learn_from_experience` with Guidance (9.7), so no loop ran. The parent session tells the engine with `learn_from_experience_declined`; `observed` comes from the report and `reason` is the guidance.
 - Nothing is written when a job stages nothing, runs out of turns, fails or is canceled before saving. The session records how it ended.
-- **Clean** = `saved` with 0 corrections; derived, not stored. It measures trust, not the quality of a memory: never rank memories by it. A self-learning job counts like any other; `mode` only shows which jobs ran alone.
+- **Clean** = `saved` with 0 corrections; derived, not stored. It measures trust, not the quality of a memory: never rank memories by it. Only guided clean saves earn trust (9.4). A clean self-learning save neither earns nor breaks it, because its countdown can run out with nobody looking; one with a correction still breaks it.
 
 **Usage counters (built).** `objects/memories/<uuid>.stat`, one small JSON file next to each memory that was used. A counter that never went up is left out.
 
@@ -435,15 +435,35 @@ learning journal ──► next gate answer
 
 ### 9.4 The gate: guided or self learning (built)
 
-The engine decides once per report, before the approval is shown. Its inputs are the user's past decisions and text similarity, never the model's confidence.
+The engine decides once per report, before the approval is shown. Its inputs are the user's past decisions, text similarity and a random draw, never the model's confidence.
 
 1. Take the project's journal lines on the same topic (9.1).
-2. Count back from the newest while a line is `saved` with 0 corrections. The first other line stops the count.
-3. Count / 20 ≥ 0.80, so **16 in a row**, gives `self_learning`. Anything else is `guided_learning`.
+2. Walk back from the newest while a line is `saved` with 0 corrections. The first other line stops the walk, whatever its mode.
+3. Trust needs **16 guided saves** in that stretch. Self-learning saves in between add nothing.
+4. The current run is the self-learning saves since the newest guided one. At **10** the next report is guided.
+5. A report that passes 3 and 4 is still picked for a guided check **1 time in 5**, at random. The rest get `self_learning`; everything else is `guided_learning`.
 
-Dividing by a fixed window keeps a small group from passing: 1 clean job is 1/20. The three numbers are constants in `memory/self_learning.go`. The model missing or failing, an unreadable journal, or no answer within 5 s all mean guided.
+The numbers are constants in `memory/self_learning.go`. The model missing or failing, an unreadable journal, or no answer within 5 s all mean guided.
 
-**Staying on.** Self-learning jobs extend the count, so a topic stays on until a Guidance or a correction on it. A wrong memory fixed later by another learning job does not turn it off.
+**Oversight.** Before, self-learning saves counted as clean, so a trusted topic kept itself trusted with nobody looking. The shape is a continuous sampling plan: inspect everything until i in a row are clean, then a random fraction, and go back to everything on a defect. § H. F. Dodge, "A Sampling Inspection Plan for Continuous Production", Annals of Mathematical Statistics 14(3), 1943 (CSP-1).
+
+- The harness draws the random check, never the model. A picked report shows the normal guided card with no countdown.
+- A Guidance or a correction resets the topic: it needs 16 new guided clean saves. A wrong memory fixed later by another learning job does not reset it.
+- The run is read from the journal, so there is no new state.
+- When old guided saves rotate out of the journal, trust fades and the topic is guided again.
+- Approving a countdown early with Learn stays self-learning and earns no trust. Holding it makes it guided.
+
+**Why these numbers.** From a simulation: 5 topics, 2000 reports, a user who catches 80% of the bad reports shown, and bad reports going from 2% to 30% halfway.
+
+| Rule | Journal lines | Asked on healthy topics | Bad self-learning saves per topic before the first catch |
+|---|---|---|---|
+| old gate | 100 | 19% | 9.3 |
+| old gate | 500 | 5% | never caught (about 60 by the end of the run) |
+| 1 in 5 + cap 10 | 500 | 30% | 3.9 |
+
+- The journal length matters because all topics of a project share it. With 100 lines the new rule would ask 76% of the time with 5 healthy topics and 99% with 10; with 500 lines, 30% and 42%.
+- The error rates are invented and every report is matched to its topic, so this compares the rules and does not measure the agent. The real cutoff misses many same-topic reports (9.1).
+- The checks limit damage; they do not prevent it. The cap hardly changes how fast a problem is found; it limits how long a topic runs alone. It counts only saves that are in the journal and matched to the topic: a report sent while another job still runs, or a same-topic save under the cutoff, can get past it.
 
 **No undo.** It would need a record of what each job saved, which the journal does not keep. Before a save the loop can drop its draft with `clear_staged_learnings`; after it, a new learning job has to update or delete the memory. An update replaces the old text, which is then lost.
 
@@ -543,6 +563,7 @@ Growth is already limited in one way: repeats add no experiences, and uncited ex
 | N8 | Topic cutoff: partly done. 0.50 was measured on 26 texts (9.1); watch it and measure again on real journal lines | too low lets topics share a record, too high means self-learning never starts |
 | N9 | Forget unused memories (10) | after N1 has data |
 | N10 | More autonomy: updates, deletes and briefs (9.5) | later, documented only |
+| N11 | Oversight of self-learning (9.4): built | a trusted topic kept itself trusted with nobody looking |
 
 **How N2 is tested.** Every test uses a real store in a temporary folder and compares all its files, byte by byte, with a copy taken before.
 
@@ -566,6 +587,7 @@ Known quirks to fix along the way: foreground tool messages are appended after t
 
 ## Changes
 
+- 2026-12-31 (oversight of self-learning): a trusted topic is still checked by the user now and then. Only guided clean saves earn trust, 16 of them; at most 10 self-learning saves run in a row; 1 in 5 of the remaining reports is guided at random (9.2, 9.4). Before, self-learning saves counted as clean, so a trusted topic kept itself trusted with nobody looking. The journal grows from 100 to 500 lines, because with 100 the new rule would ask almost every time once a project has several topics.
 - 2026-12-29 (usage counters): the planned `usage.jsonl` log becomes one `.stat` file per memory with a count and last time for injected, recalled and opened (9.2, 10). A bounded log would drop the last use of exactly the rarely used memories, and forgetting needs no history per session.
 - 2026-12-28 (self-learning built): the gate compares a report with the learning journal instead of stored memories, per topic at cosine 0.50, and needs 16 clean jobs in a row; the Wilson bound, the three checks and the phases are gone (9.1, 9.4, 9.5). Two loop policies by mode, saved in the session meta (8.7). A self-learning job may also add shared memories alone; updating a stored one asks. Undo is dropped; `clear_staged_learnings` empties a draft. `saved` lines gain `mode` and `observed` (9.2). `mode` now travels in the arguments of `learn_from_experience`, always overwritten by the harness. 30 s countdown with `hold` (9.4, 9.7). Custom policies can no longer change `learn_from_experience`. Next steps decided: the usage log exists so that unused memories can be forgotten (10), past guidance comes back without a tool call and near-duplicates use cosine (9.5), a held memory is not injected twice (6), and asking for more turns is dropped (9.6 removed).
 - 2026-12-27 (Learn or Guidance): `learn_from_experience` offers Learn and Guidance, two questions limited to 150 and 250 characters (9.7). The guardian approval at `conclude_learnings` is dropped with its policy, view, four-field form and Discard: concluding is execution, so the loop keeps Approve / Deny / Deny With Reason. N3 updated.

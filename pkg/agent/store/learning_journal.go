@@ -15,7 +15,7 @@ import (
 
 const (
 	learningJournalDir      = "objects/learning_journal"
-	learningJournalMaxLines = 100
+	learningJournalMaxLines = 500
 )
 
 type LearningOutcome string
