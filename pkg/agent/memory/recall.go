@@ -52,8 +52,6 @@ type doc struct {
 
 func NewIndex(memories *store.MemoryStore) *MemoryIndex {
 	ix := &MemoryIndex{byID: map[uuid.UUID]int{}, byProject: map[uuid.UUID][]int{}, idf: map[string]float64{}}
-	df := map[string]int{}
-	totalLength := 0.0
 	for m := range memories.Memories() {
 		d := doc{memory: m, tf: map[string]float64{}}
 		for _, field := range []struct {
@@ -66,31 +64,43 @@ func NewIndex(memories *store.MemoryStore) *MemoryIndex {
 			{1, m.Description},
 			{1, m.Condition},
 		} {
-			for _, t := range tokenize(field.text) {
-				d.tf[t.term] += field.weight
-				d.length += field.weight
-			}
+			d.addText(field.text, field.weight)
 		}
 		for _, edge := range memories.OutgoingLinks(m.ID) {
 			if edge.Type == store.EdgeGeneralizes {
 				d.generalizes = append(d.generalizes, edge.To)
 			}
 		}
-		for term := range d.tf {
-			df[term]++
-		}
-		totalLength += d.length
 		ix.byID[m.ID] = len(ix.docs)
 		ix.byProject[m.ProjectID] = append(ix.byProject[m.ProjectID], len(ix.docs))
 		ix.docs = append(ix.docs, d)
 	}
+	ix.computeIDF()
+	return ix
+}
+
+func (d *doc) addText(text string, weight float64) {
+	for _, t := range tokenize(text) {
+		d.tf[t.term] += weight
+		d.length += weight
+	}
+}
+
+func (ix *MemoryIndex) computeIDF() {
+	df := map[string]int{}
+	totalLength := 0.0
+	for _, d := range ix.docs {
+		for term := range d.tf {
+			df[term]++
+		}
+		totalLength += d.length
+	}
 
 	ix.avgLength = totalLength / float64(max(len(ix.docs), 1))
-	for term, d := range df {
-		ix.idf[term] = inverseFrequency(len(ix.docs), d)
+	for term, n := range df {
+		ix.idf[term] = inverseFrequency(len(ix.docs), n)
 	}
 	ix.unknownIDF = inverseFrequency(len(ix.docs), 0)
-	return ix
 }
 
 // Reach is how a search treats the memories of other projects.

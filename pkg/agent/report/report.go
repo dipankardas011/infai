@@ -489,7 +489,11 @@ var argumentPriority = []string{
 
 func toolCallSummary(name, arguments string) string {
 	if contracts.ToolType(name) == contracts.LearnFromExperienceTool {
-		var report contracts.LearnFromExperienceArgs
+		var call contracts.LearnFromExperienceCall
+		if json.Unmarshal([]byte(arguments), &call) == nil && call.NewReport != nil && call.NewReport.Kind != "" {
+			return name + ": " + string(call.NewReport.Kind)
+		}
+		var report contracts.LearnFromExperienceArgs // sessions saved before new_report
 		if json.Unmarshal([]byte(arguments), &report) == nil && report.Kind != "" {
 			return name + ": " + string(report.Kind)
 		}
@@ -769,6 +773,9 @@ func toolCallArgs(arguments string) (command string, rows []kv) {
 	var obj map[string]any
 	if err := json.Unmarshal([]byte(arguments), &obj); err != nil {
 		return "", nil
+	}
+	if report, ok := obj["new_report"].(map[string]any); ok && len(obj) == 1 {
+		obj = report // learn_from_experience: show the report's own fields
 	}
 	keys := make([]string, 0, len(obj))
 	for key := range obj {

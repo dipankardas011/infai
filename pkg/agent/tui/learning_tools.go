@@ -36,10 +36,23 @@ func decodeToolArguments[T any](arguments string) (T, bool) {
 func memoryToolPreview(name, arguments string) (preview string, ok bool) {
 	switch contracts.ToolType(name) {
 	case contracts.LearnFromExperienceTool:
-		args, ok := decodeToolArguments[contracts.LearnFromExperienceArgs](arguments)
+		call, ok := decodeToolArguments[contracts.LearnFromExperienceCall](arguments)
 		if !ok {
 			return "", false
 		}
+
+		var args contracts.LearnFromExperienceArgs
+		switch {
+		case call.NewReport != nil:
+			args = *call.NewReport
+		case call.ContinueToken != "":
+			return "continue_token  " + call.ContinueToken, true
+		default: // chats saved before new_report
+			if args, ok = decodeToolArguments[contracts.LearnFromExperienceArgs](arguments); !ok {
+				return "", false
+			}
+		}
+
 		head := string(args.Kind)
 		if args.AppliesTo != "" {
 			head += " · " + string(args.AppliesTo)

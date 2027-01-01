@@ -88,6 +88,16 @@ type LearnFromExperienceArgs struct {
 	Mode             LearningMode      `json:"mode,omitempty"` // Written by the harness, never by the model
 }
 
+type LearnFromExperienceCall struct {
+	NewReport     *LearnFromExperienceArgs `json:"new_report,omitempty"`
+	ContinueToken string                   `json:"continue_token,omitempty"`
+}
+
+type PastGuidance struct {
+	Observed string `json:"observed"` // Observed by Agent
+	Reason   string `json:"reason"`   // Feedback by the user
+}
+
 type LearningKind string
 
 const (

@@ -71,6 +71,7 @@ type LearningModeQuery struct {
 }
 
 type LearningModeQueryResp struct {
-	Mode contracts.LearningMode `json:"mode"`
-	Err  string                 `json:"error,omitempty"`
+	Mode         contracts.LearningMode   `json:"mode"`
+	PastGuidance []contracts.PastGuidance `json:"past_guidance,omitempty"`
+	Err          string                   `json:"error,omitempty"`
 }

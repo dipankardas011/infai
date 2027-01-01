@@ -68,6 +68,7 @@ type InfaiAgentSession struct {
 	pendingElicitation           *pendingElicitation
 	pendingBranchParent          uuid.UUID
 	pendingBackgroundSidecarLoop map[uuid.UUID]string
+	heldLearning                 memory.HeldLearning
 
 	// The principal agent and the model it runs on.
 	agent *agent.Agent
@@ -573,6 +574,7 @@ func (s *InfaiAgentSession) SelectBranch(eventID uuid.UUID) (contracts.TaskCheck
 	if err := s.agent.ReplaceHistory(s.ctx, history); err != nil {
 		return contracts.TaskChecklistState{}, err
 	}
+	s.heldLearning.Clear()
 
 	s.mu.Lock()
 	if !s.agentMailbox.IsEmpty() {
@@ -1227,6 +1229,7 @@ func (s *InfaiAgentSession) commitCompaction(commit compactionCommit) error {
 	s.activeTimeline = append([]contracts.ChatMessage(nil), commit.History...)
 	s.inFlight = s.inFlight[:0]
 	s.mu.Unlock()
+	s.heldLearning.Clear()
 	return nil
 }
 

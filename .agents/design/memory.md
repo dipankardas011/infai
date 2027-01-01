@@ -242,17 +242,22 @@ Only interactive sessions get them. The session validates the arguments and send
 | `learn_from_experience(...)` | starts an `experience_loop` and waits for its report (8) |
 
 ```jsonc
+// exactly one of new_report and continue_token
 learn_from_experience({
-  "kind": "user_correction | settled_decision | root_cause | failure_recovered | project_change | user_preference",
-  "observed": "…",          // required: what concretely happened
-  "context": "…",           // required: the task or situation
-  "why_it_matters": "…",    // required: how a future session should act differently
-  "principle_hint": "…",    // optional: when X, prefer Y, unless Z
-  "applies_to": "this_project | any_project | user",   // optional hint
-  "related_memory_ids": ["<uuid>"]                     // optional, ≤ 3, ids the agent already saw
+  "new_report": {
+    "kind": "user_correction | settled_decision | root_cause | failure_recovered | project_change | user_preference",
+    "observed": "…",          // required: what concretely happened
+    "context": "…",           // required: the task or situation
+    "why_it_matters": "…",    // required: how a future session should act differently
+    "principle_hint": "…",    // optional: when X, prefer Y, unless Z
+    "applies_to": "this_project | any_project | user",   // optional hint
+    "related_memory_ids": ["<uuid>"]                     // optional, ≤ 3, ids the agent already saw
+  }
 })
+learn_from_experience({"continue_token": "bf365259"})    // submits the held report (9.6)
 ```
 
+- One report per reply; the others get an error. An invalid report goes back to the agent and opens no card.
 - Each text field ≤ 600 chars. Nothing else from the parent conversation is attached.
 - HITL: always asks; no custom policy can change it (8.7).
 - Only an active interactive session can start a learning job. The engine does not limit how many a session runs (#83); the system prompt tells the agent to handle one experience at a time.
@@ -421,7 +426,8 @@ A topic is not stored. Each new report finds its own: the lines of the project's
 session work
    │ main agent: learn_from_experience
    ▼
-session asks the engine for the mode (9.4) and writes it into the call
+session asks the engine for the mode (9.4) and past guidance (9.6)
+   │ past guidance   ──► report held, the agent reads the guidance first
    │ guided_learning ──► Learn or Guidance (9.7), no countdown
    │ self_learning   ──► same card with a 30 s countdown; ←/→ stops it and makes the job guided
    ▼
@@ -473,14 +479,6 @@ The numbers are constants in `memory/self_learning.go`. The model missing or fai
 
 ### 9.5 Next steps for learning
 
-**Past guidance without another tool call (N4).** Today a Guidance only helps the report it was given on. The harness should bring it back when a similar report comes:
-
-1. Before the approval, the session already asks the engine for the mode with `observed` (9.4). The same answer also carries the `reason` of the `declined` lines on the same topic (9.1), newest first.
-2. The session attaches it to the call it executes, as it does with `mode`: written by the harness, not in the tool schema, not in the chat history.
-3. The card shows it, and the loop reads it in its `LearningJob`.
-
-The agent makes no extra call. Only Guidance has a text to bring back: the reasons of denials inside the loop are not stored. To settle when building it: how many to carry, and whether the main agent should see it too.
-
 **Near-duplicates (N5).** A second memory for a stored rule splits its evidence and crowds recall. When `add_memory` stages a memory, compare it with the stored ones by `blink-8M` cosine and answer with the close ones, so the loop updates instead of adding.
 
 - Starting cutoff: 0.9, the default of SemHash, the deduplication tool by the model's authors, which also uses `blink-8M`. § https://minish.ai/packages/semhash/deduplication/ They advise checking borderline pairs on one's own data.
@@ -489,6 +487,42 @@ The agent makes no extra call. Only Guidance has a text to bring back: the reaso
 - A match is a hint to open the memory, never an automatic merge: a report that said the opposite of a memory scored close to one that agreed (0.71 and 0.86).
 
 **More autonomy (N10).** For now updates, deletes and briefs ask. Open them once self-learning has proven itself. An update replaces a stored rule and cannot be undone, and similarity cannot catch a contradiction.
+
+### 9.6 Past guidance (built)
+
+When the agent reports something like a report the user already gave guidance on, it reads that guidance before any card opens.
+
+1. `new_report`: the session asks the engine once. The answer carries the mode (9.4) and the past guidance.
+2. No guidance: the card opens.
+3. Guidance, whatever the mode: the session holds the report with its mode and returns the guidance and a `continue_token`, the first 8 characters of the report's SHA-256.
+4. The agent sends a corrected `new_report`, which starts again at 1, or `continue_token`, which opens the card with the held report and its stored mode. It drops the report only if the guidance clearly says this kind is not wanted.
+
+**Held report** (`memory/held_learning.go`): one per session, in memory only, and a token works once. It is dropped when another report goes to the card, and on compaction, branch change and resume.
+
+**Which guidance** (`memory/past_guidance.go`): every journal line with a `reason` is compared with the new `observed`:
+
+```
+z = -8.96 + 14.29·cosine + 16.81·keyword        P = 1 / (1 + e^-z)        shown when P ≥ 1/6
+keyword = BM25(new, old) / BM25(new, new)
+```
+
+- 1/6 because missing a useful guidance counts as 5 times as bad as showing a useless one.
+- All matches are returned, newest first, the same text once. The walk stops after 16 clean guided saves on the topic (9.1): the agent has learned anything older.
+- `go test ./pkg/agent/memory -run TestPastGuidanceWeights -v` prints the three weights from its labelled reports.
+
+Test with 100 guidances, 130 new reports and 200 true pairs; cost is 5 per missed and 1 per useless guidance:
+
+| Rule | Cost |
+|---|---|
+| cosine and BM25 | 390 |
+| BM25 only | 443 |
+| cosine only | 470 |
+| cosine ≥ 0.50 | 576 |
+
+- The chosen rule found 133 of the 200 pairs and showed 55 useless ones. 14 of 30 reports on new subjects got a wrong match.
+- All these reports are invented. Measure again on real guidance.
+
+If the model is not ready or fails, the journal is unreadable, or the engine does not answer within 5 s, the card opens as guided without past guidance.
 
 ### 9.7 Learn or Guidance (`learn_from_experience`, built)
 
@@ -552,11 +586,11 @@ Growth is already limited in one way: repeats add no experiences, and uncited ex
 
 | # | Work | Why |
 |---|---|---|
-| N0 | Trial on real sessions: partly done. Tried live: learning jobs that save (v0.38.1), and the countdown and Guidance of self-learning. Left: a job that saves with the journal in place | the only step of self-learning that has not run live |
+| N0 | Trial on real sessions: done. Tried live: learning jobs that save, with the journal in place, the countdown, Guidance and past guidance | shows the whole path works with a real model |
 | N1 | Usage counters per memory (9.2, 10): built | shows which memories are used, so unused ones can be forgotten (N9) |
 | N2 | Permanent store tests (below): built, `pkg/agent/store/memory_commit_test.go` | self-learning saves with nobody watching and has no undo |
 | N3 | Learn / Guidance at `learn_from_experience` (9.7): built | the decision to learn belongs at the door, and every refusal carries a reason |
-| N4 | Past guidance attached before the approval, without another tool call (9.5) | each Guidance improves the next job on that topic |
+| N4 | Past guidance returned to the agent before the approval (9.6): built | each Guidance improves the next job on that topic |
 | N5 | Near-duplicates by cosine when a memory is staged, starting at 0.9 (9.5) | avoids a second memory for a stored rule |
 | N6 | Do not inject a memory the session already holds (6): built | saves context and leaves room for a new memory |
 | N7 | Dropped: asking the user for more turns | the limit of 30 turns is high enough |
@@ -587,6 +621,7 @@ Known quirks to fix along the way: foreground tool messages are appended after t
 
 ## Changes
 
+- 2027-01-01 (past guidance): a report similar to one the user gave guidance on is held, and the agent reads that guidance before the card opens (9.6). `learn_from_experience` now takes `new_report` or `continue_token` (7); chats with the old format still display. The plan to show the guidance on the card and to the loop is dropped: the main agent is the one that can correct the report.
 - 2026-12-31 (oversight of self-learning): a trusted topic is still checked by the user now and then. Only guided clean saves earn trust, 16 of them; at most 10 self-learning saves run in a row; 1 in 5 of the remaining reports is guided at random (9.2, 9.4). Before, self-learning saves counted as clean, so a trusted topic kept itself trusted with nobody looking. The journal grows from 100 to 500 lines, because with 100 the new rule would ask almost every time once a project has several topics.
 - 2026-12-29 (usage counters): the planned `usage.jsonl` log becomes one `.stat` file per memory with a count and last time for injected, recalled and opened (9.2, 10). A bounded log would drop the last use of exactly the rarely used memories, and forgetting needs no history per session.
 - 2026-12-28 (self-learning built): the gate compares a report with the learning journal instead of stored memories, per topic at cosine 0.50, and needs 16 clean jobs in a row; the Wilson bound, the three checks and the phases are gone (9.1, 9.4, 9.5). Two loop policies by mode, saved in the session meta (8.7). A self-learning job may also add shared memories alone; updating a stored one asks. Undo is dropped; `clear_staged_learnings` empties a draft. `saved` lines gain `mode` and `observed` (9.2). `mode` now travels in the arguments of `learn_from_experience`, always overwritten by the harness. 30 s countdown with `hold` (9.4, 9.7). Custom policies can no longer change `learn_from_experience`. Next steps decided: the usage log exists so that unused memories can be forgotten (10), past guidance comes back without a tool call and near-duplicates use cosine (9.5), a held memory is not injected twice (6), and asking for more turns is dropped (9.6 removed).
