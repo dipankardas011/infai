@@ -136,8 +136,9 @@ func (d *DraftEditor) SearchMemories(args contracts.SearchMemoriesArgs) (contrac
 
 	for _, hit := range recalled.Hits {
 		response.Hits = append(response.Hits, contracts.MemoryHit{
-			ID: hit.Memory.ID, Title: hit.Memory.Title,
-			Scope: store.ScopeName(hit.Memory.ProjectID), Matched: hit.Matched,
+			ID: hit.Memory.ID, Title: hit.Memory.Title, Scope: store.ScopeName(hit.Memory.ProjectID),
+			Description: hit.Memory.Description, Condition: hit.Memory.Condition, Exception: hit.Memory.Exception,
+			Matched: hit.Matched,
 		})
 	}
 	return response, nil
@@ -998,7 +999,13 @@ func NewLearningJob(memoryStore *store.MemoryStore, indexes *Indexes, project uu
 		for _, hit := range indexes.SearchMemories(Query{Text: query, Reach: EveryProjectSame, Limit: RecallLimit}).Hits {
 			job.Similar = append(job.Similar, contracts.MemoryHit{
 				ID: hit.Memory.ID, Title: hit.Memory.Title, Scope: store.ScopeName(hit.Memory.ProjectID),
+				Description: hit.Memory.Description, Condition: hit.Memory.Condition, Exception: hit.Memory.Exception,
 			})
+		}
+		for _, hit := range indexes.SearchExperiences(query, RecallLimit).Hits {
+			if meta, ok := memoryStore.Experience(hit.ID); ok {
+				job.SimilarExperiences = append(job.SimilarExperiences, contracts.ExperienceHit{ID: hit.ID, Summary: meta.Summary})
+			}
 		}
 	}
 	brief, err := memoryStore.ReadProjectBrief(project)

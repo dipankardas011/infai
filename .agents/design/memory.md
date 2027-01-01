@@ -166,7 +166,6 @@ Code: `pkg/agent/memory` (`tokenize.go`, `porter.go`, `recall.go`, `experience_i
 4. **Links**: each kept memory that generalizes `g` adds `g` at 0.5 × its score.
 5. **Ignored**: auto-injection drops memories the session already holds (6).
 6. **Budget**: auto-injection ≤ 3 (`AutoInjectLimit`), `recall_memories` ≤ 5 (`RecallLimit`); the rest are counted in `more`.
-7. **Near-duplicate** (`Hit.NearDuplicate`): Σ query tf / |d| ≥ 0.25. Computed, but nothing reads it; the cosine check of N5 replaces it (9.5).
 
 `MemoryIndex` keeps a partition per project (`byProject`), so a search only scores the partitions its reach allows. The memory and experience indexes are one `memory.Indexes` snapshot behind an atomic pointer, rebuilt one at a time (`rebuildMemoryIndex`) after every successful conclude.
 
@@ -280,19 +279,21 @@ learn_from_experience({"continue_token": "bf365259"})    // submits the held rep
 
 ### 8.2 First message: `LearningJob`
 
-`memory.NewLearningJob` builds `contracts.LearningJob{Report, Similar, Brief}`:
+`memory.NewLearningJob` builds `contracts.LearningJob{Report, Similar, SimilarExperiences, Brief}`:
 
 - `Report`: the `learn_from_experience` arguments as given.
-- `Similar`: up to 5 memories from all projects (`EveryProjectSame`) for the report's observed + context + why + hint, by meaning (5.2): id, title, scope. Built before the engine lock is taken (`buildLearningJob`), because it opens the model.
+- `Similar`: up to 5 memories from all projects (`EveryProjectSame`) for the report's observed + context + why + hint, by meaning (5.2): id, title, scope, description, condition, exception, so the loop can see that a rule is already stored without opening it. Built before the engine lock is taken (`buildLearningJob`), because it opens the model.
+- `SimilarExperiences`: up to 5 experiences for the same text: id, summary.
+- Both lists are the closest stored ones, however far away; the prompt says some may be unrelated.
 - `Brief`: the session project's brief and revision, when it exists.
 
-The model reads it as `<learning_job><kind/><observed/><context/><why_it_matters/><principle_hint/><applies_to/><related_memory_ids/><similar_memories/><project_brief rev>CDATA</project_brief></learning_job>` (`LearningJob.XML()`).
+The model reads it as `<learning_job><kind/><observed/><context/><why_it_matters/><principle_hint/><applies_to/><related_memory_ids/><similar_memories/><similar_experiences/><project_brief rev>CDATA</project_brief></learning_job>` (`LearningJob.XML()`).
 
 ### 8.3 Tools
 
 | Tool | HITL (guided, 8.7) | Does |
 |---|---|---|
-| `search_similar_memories(query, limit 1–5)` | allow | semantic search over every project (5.2): id, title, scope |
+| `search_similar_memories(query, limit 1–5)` | allow | semantic search over every project (5.2): id, title, scope, description, condition, exception |
 | `search_similar_experiences(query, limit 1–5)` | allow | semantic search over every experience (5.2): id, summary |
 | `get_memory(id)` | allow | full memory as staged, with links, evidence and `in_brief`; skips links from memories staged for deletion |
 | `info_experience(id)` | allow | summary, keywords, body, citing memories |
@@ -479,12 +480,13 @@ The numbers are constants in `memory/self_learning.go`. The model missing or fai
 
 ### 9.5 Next steps for learning
 
-**Near-duplicates (N5).** A second memory for a stored rule splits its evidence and crowds recall. When `add_memory` stages a memory, compare it with the stored ones by `blink-8M` cosine and answer with the close ones, so the loop updates instead of adding.
+**Near-duplicates (N5, built).** A second memory for a stored rule splits its evidence and crowds recall. The loop gets the closest memories and experiences in its first message, with enough text to see that a rule is already stored (8.2), and decides itself: nothing, update or add (8.6). There is no cutoff and no check when a memory is staged.
 
-- Starting cutoff: 0.9, the default of SemHash, the deduplication tool by the model's authors, which also uses `blink-8M`. § https://minish.ai/packages/semhash/deduplication/ They advise checking borderline pairs on one's own data.
-- Our data (9.1): the two real reports that were written twice scored 0.910 and 0.889, and every other pair 0.678 or less. So 0.9 would miss one of two; measure on memories before fixing the number.
-- Compare memory text with memory text. A report against a memory scored only 0.20–0.37 when related, so the cutoff does not hold there.
-- A match is a hint to open the memory, never an automatic merge: a report that said the opposite of a memory scored close to one that agreed (0.71 and 0.86).
+- Tried live with `deepseek-flash`, one run each: a new rule was added, the same rule in other words saved nothing, the same rule with an exception updated the stored memory, and a related but different rule was added.
+- This is advice, and the loop can ignore it. In `self_learning`, adding runs alone while updating asks, so a duplicate can still slip in. If duplicates show up, compare a staged memory with the stored ones and let `conclude_learnings` ask the user when a match stays.
+- Numbers for that check, on the full memory text: three memories of one lesson, written by separate jobs, scored 0.850, 0.882 and 0.903; 33 other pairs 0.730 or less. So start at 0.80, not at 0.9, the default of SemHash. § https://minish.ai/packages/semhash/deduplication/
+- Compare memory text with memory text: a report against a related memory scored only 0.20–0.37.
+- A match can only be a hint, never an automatic merge: a report that said the opposite of a memory scored close to one that agreed (0.71 and 0.86).
 
 **More autonomy (N10).** For now updates, deletes and briefs ask. Open them once self-learning has proven itself. An update replaces a stored rule and cannot be undone, and similarity cannot catch a contradiction.
 
@@ -591,7 +593,7 @@ Growth is already limited in one way: repeats add no experiences, and uncited ex
 | N2 | Permanent store tests (below): built, `pkg/agent/store/memory_commit_test.go` | self-learning saves with nobody watching and has no undo |
 | N3 | Learn / Guidance at `learn_from_experience` (9.7): built | the decision to learn belongs at the door, and every refusal carries a reason |
 | N4 | Past guidance returned to the agent before the approval (9.6): built | each Guidance improves the next job on that topic |
-| N5 | Near-duplicates by cosine when a memory is staged, starting at 0.9 (9.5) | avoids a second memory for a stored rule |
+| N5 | Near-duplicates: the loop starts with the closest memories and experiences in readable form (8.2, 9.5): built | avoids a second memory for a stored rule |
 | N6 | Do not inject a memory the session already holds (6): built | saves context and leaves room for a new memory |
 | N7 | Dropped: asking the user for more turns | the limit of 30 turns is high enough |
 | N8 | Topic cutoff: partly done. 0.50 was measured on 26 texts (9.1); watch it and measure again on real journal lines | too low lets topics share a record, too high means self-learning never starts |
@@ -621,6 +623,7 @@ Known quirks to fix along the way: foreground tool messages are appended after t
 
 ## Changes
 
+- 2027-01-01 (near-duplicates): the first message of a loop now carries description, condition and exception of the similar memories, and the similar experiences (8.2). This replaces the planned cosine check in `add_memory` (9.5). The word-based `Hit.NearDuplicate`, which only tests read, is removed.
 - 2027-01-01 (past guidance): a report similar to one the user gave guidance on is held, and the agent reads that guidance before the card opens (9.6). `learn_from_experience` now takes `new_report` or `continue_token` (7); chats with the old format still display. The plan to show the guidance on the card and to the loop is dropped: the main agent is the one that can correct the report.
 - 2026-12-31 (oversight of self-learning): a trusted topic is still checked by the user now and then. Only guided clean saves earn trust, 16 of them; at most 10 self-learning saves run in a row; 1 in 5 of the remaining reports is guided at random (9.2, 9.4). Before, self-learning saves counted as clean, so a trusted topic kept itself trusted with nobody looking. The journal grows from 100 to 500 lines, because with 100 the new rule would ask almost every time once a project has several topics.
 - 2026-12-29 (usage counters): the planned `usage.jsonl` log becomes one `.stat` file per memory with a count and last time for injected, recalled and opened (9.2, 10). A bounded log would drop the last use of exactly the rarely used memories, and forgetting needs no history per session.
