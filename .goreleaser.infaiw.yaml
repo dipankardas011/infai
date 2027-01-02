@@ -25,6 +25,15 @@ archives:
       {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
     formats:
       - tar.gz
+    files:
+      - LICENSE
+      - README.md
+      - src: packaging/obs/infaiw.desktop
+        dst: .
+        strip_parent: true
+      - src: packaging/obs/infaiw.svg
+        dst: .
+        strip_parent: true
 
 checksum:
   name_template: "infaiw_checksums.txt"

@@ -1,0 +1,23 @@
+.mark :global(.icon) {
+  color: inherit;
+}
+
+.success,
+.running {
+  color: var(--green);
+}
+
+.running {
+  animation: pulse var(--motion-pulse) infinite;
+}
+
+.error,
+.denied {
+  color: var(--red);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}

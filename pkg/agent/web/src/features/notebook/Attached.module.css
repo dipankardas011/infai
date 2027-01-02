@@ -1,0 +1,19 @@
+.attached {
+  margin-top: var(--space-4);
+}
+
+.recall {
+  margin-top: var(--space-4);
+  font: var(--text-sm) / 1.7 var(--mono);
+  color: var(--muted);
+}
+
+.recall p {
+  margin: var(--space-1) 0;
+}
+
+.recall > div {
+  margin-top: var(--space-4);
+  padding-left: var(--space-5);
+  border-left: 2px solid var(--hl);
+}

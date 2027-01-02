@@ -40,7 +40,6 @@ func New(l *slog.Logger, e *engine.InfaiAgentEngine, addr string, enableHealthz 
 	s := &Server{engine: e, enableHealthz: enableHealthz, logger: l}
 	s.httpSrv = &http.Server{
 		Addr:         addr,
-		Handler:      s.routes(),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 0, // chats can take a while
 	}
@@ -240,6 +239,8 @@ func (s *Server) ListenAndServe() error {
 		return err
 	}
 	s.logger.Info("agent server listening", "addr", listener.Addr().String())
+	// Built here because the loopback check depends on the address actually bound.
+	s.httpSrv.Handler = s.handler(listener.Addr())
 	return s.httpSrv.Serve(listener)
 }
 

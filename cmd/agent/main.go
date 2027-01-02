@@ -57,6 +57,7 @@ func newRootCmd() *cobra.Command {
 	cmd.AddCommand(newMCPCmd())
 	cmd.AddCommand(newHITLPolicyCmd())
 	cmd.AddCommand(newBrowserCmd())
+	cmd.AddCommand(newUICmd())
 	return cmd
 }
 

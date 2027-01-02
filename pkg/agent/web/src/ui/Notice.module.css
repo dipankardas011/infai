@@ -1,0 +1,10 @@
+.notice {
+  font: var(--text-sm) / 1.7 var(--mono);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  color: var(--red);
+}

@@ -1,0 +1,23 @@
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.thumbs figure {
+  margin: 0;
+  font: var(--text-sm) / 1.6 var(--mono);
+}
+
+.thumbs img {
+  display: block;
+  max-width: 10rem;
+  max-height: 7.5rem;
+  border: 1px solid var(--line);
+}
+
+.artifacts img {
+  max-width: 100%;
+  max-height: 26.25rem;
+}

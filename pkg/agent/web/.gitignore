@@ -1,0 +1,4 @@
+node_modules/
+# Built by `make web-build`. The placeholder keeps go:embed working without Node.
+dist/*
+!dist/.gitkeep

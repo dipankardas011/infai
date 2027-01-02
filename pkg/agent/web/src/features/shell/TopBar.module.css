@@ -1,0 +1,39 @@
+.top {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-8);
+  align-items: center;
+  padding: var(--space-4) var(--space-8);
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--line);
+  font: var(--text-sm) var(--mono);
+}
+
+.top a {
+  color: var(--text-2);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.top a:hover,
+.top a:global(.active) {
+  color: var(--text);
+  border-bottom-color: var(--green);
+}
+
+.top a.logo {
+  margin-right: auto;
+  border: 0;
+}
+
+@media (max-width: 40em) {
+  .top {
+    padding: var(--space-4) var(--space-6);
+    gap: var(--space-2) var(--space-6);
+  }
+
+  .top a.logo {
+    flex-basis: 100%;
+  }
+}

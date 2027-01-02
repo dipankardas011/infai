@@ -1,0 +1,86 @@
+.drawing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.track {
+  fill: none;
+  stroke-width: 8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.track.branch {
+  stroke-width: 6;
+  stroke-dasharray: 11 9;
+}
+
+.spur {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.spur.fail {
+  stroke: var(--red);
+}
+
+.zone {
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 6;
+}
+
+.stop {
+  fill: var(--paper);
+  stroke-width: 5;
+}
+
+.stop.minor {
+  stroke-width: 3;
+}
+
+.gate path {
+  fill: var(--paper);
+  stroke: var(--green);
+  stroke-width: 2.5;
+}
+
+.gate .sign {
+  fill: none;
+  stroke-width: 2;
+}
+
+.gate.fail path {
+  stroke: var(--red);
+}
+
+.here {
+  fill: var(--hl);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: here 1.8s ease-out infinite;
+}
+
+@keyframes here {
+  from {
+    scale: 1;
+    opacity: 0.95;
+  }
+  to {
+    scale: 2.1;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .here {
+    animation: none;
+    opacity: 0.8;
+  }
+}

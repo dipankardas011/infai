@@ -1,0 +1,22 @@
+.list {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.list li {
+  padding: var(--space-2) var(--space-4);
+  font: var(--text-sm) / 1.6 var(--mono);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list li[aria-selected="true"],
+.list li[aria-selected="true"] small {
+  background: var(--hl);
+  color: var(--hl-ink);
+}

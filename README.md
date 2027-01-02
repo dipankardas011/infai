@@ -160,10 +160,15 @@ systemctl --user enable --now infaiw.service
 ```bash
 infaiw provider login    # sign in to a model provider
 infaiw                   # open the TUI and start a session
+infaiw ui                # open the desktop window
 ```
 
-The TUI attaches to `localhost:7000` by default. Use `--host` and `--port` to reach
-another server, and `--session <uuid>` to resume a saved session.
+The TUI attaches to `localhost:7000` by default. Linux packages also add an
+**infaiw** entry to your applications menu. `infaiw ui` opens a Chromium app
+window; without Chromium it falls back to your default browser. If the agent
+server is not running, the window shows the connection error and a retry button.
+Use `--host` and `--port` to reach another server, and `--session <uuid>` to
+resume a saved session.
 
 #### Claude Code
 
@@ -191,6 +196,7 @@ the limit. Hosts without delegation run the provider unconstrained.
 | Command | Does |
 |---|---|
 | `infaiw` | Open the chat TUI |
+| `infaiw ui` | Open the desktop window backed by the agent server |
 | `infaiw server` | Run the agent server in the foreground (the service runs this) |
 | `infaiw provider list \| login \| logout` | Manage model provider credentials |
 | `infaiw mcp list \| add \| edit \| remove \| refresh` | Manage MCP servers and their authorization |
@@ -272,12 +278,14 @@ secrets) and restart the service.
 ## Building from source
 
 Requires Go 1.26+. infai also needs a C compiler, because it uses SQLite through CGO;
-infaiw does not.
+infaiw does not. The infaiw web UI needs Node 22.22+; without `make web-build` the
+binary has no web UI.
 
 ```bash
 git clone https://github.com/dipankardas011/infai.git
 cd infai
 CGO_ENABLED=1 go build -o infai ./cmd/inference
+make web-build
 CGO_ENABLED=0 go build -o infaiw ./cmd/agent
 go test ./...
 ```

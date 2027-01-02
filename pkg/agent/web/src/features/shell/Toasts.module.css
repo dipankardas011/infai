@@ -1,0 +1,13 @@
+.toast {
+  position: fixed;
+  right: var(--space-5);
+  top: 3.5rem;
+  max-width: calc(100vw - 2 * var(--space-5));
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--red);
+}
+
+.persona {
+  border-color: var(--ink);
+}

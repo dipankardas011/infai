@@ -1,0 +1,58 @@
+.input {
+  margin: 0;
+  min-width: 0;
+  font: 400 var(--text-sm) / 1.5 var(--mono);
+  color: var(--text);
+}
+
+.boxed {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.boxed:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.sm {
+  height: var(--control-sm);
+  padding: 0 var(--space-4);
+}
+
+.md {
+  height: var(--control-md);
+  padding: 0 var(--space-5);
+}
+
+.bare {
+  height: 100%;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+}
+
+.area {
+  display: block;
+  width: 100%;
+  padding: var(--space-5) var(--space-6);
+  font-size: var(--text-base);
+  line-height: 1.65;
+  resize: none;
+}
+
+.bareArea {
+  border: 0;
+  background: transparent;
+}
+
+.input::placeholder {
+  font-family: var(--italic);
+  font-size-adjust: var(--italic-fit);
+  font-style: italic;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.input:disabled {
+  opacity: 0.55;
+}

@@ -12,6 +12,8 @@ override_dh_auto_install:
 	esac; \
 	install -m 0755 "$$binary" debian/infaiw/usr/bin/infaiw
 	install -D -m 0644 infaiw.service debian/infaiw/usr/lib/systemd/user/infaiw.service
+	install -D -m 0644 infaiw.desktop debian/infaiw/usr/share/applications/infaiw.desktop
+	install -D -m 0644 infaiw.svg debian/infaiw/usr/share/icons/hicolor/scalable/apps/infaiw.svg
 
 override_dh_installsystemduser:
 	dh_installsystemduser --no-enable

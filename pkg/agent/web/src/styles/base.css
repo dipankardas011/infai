@@ -1,0 +1,299 @@
+@import "@fontsource/bitcount-grid-single/latin-400.css";
+@import "@fontsource/newsreader/latin-400.css";
+@import "@fontsource/newsreader/latin-500.css";
+@import "@fontsource/newsreader/latin-600.css";
+@import "@fontsource/geist-mono/latin-400.css";
+@import "@fontsource/geist-mono/latin-500.css";
+@import "@fontsource/victor-mono/latin-400-italic.css";
+@import "@fontsource/victor-mono/latin-600-italic.css";
+/* Arrows and box drawing, for what agents and commands print. */
+@import "@fontsource/newsreader/extra-400.css";
+@import "@fontsource/geist-mono/extra-400.css";
+@import "@fontsource/geist-mono/symbols2-400.css";
+
+/* Reset and native elements. Controls are styled by src/ui. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  /* Every box is square. */
+  border-radius: 0;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hi) transparent;
+}
+
+/* Everything is sized in rem. The base is the size set in the browser, and grows
+   from a 1600px window to half as large again at 3200px. The share that is not
+   in vw is what lets zoom still enlarge the page. */
+html {
+  font-size: clamp(100%, 50% + 0.5vw, 150%);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+  background-size: 110px 110px, 110px 110px, 22px 22px, 22px 22px;
+  color: var(--text);
+  font: var(--text-base) / 1.6 var(--mono);
+  -webkit-font-smoothing: antialiased;
+  /* A weight that is not loaded must not be smeared from another. */
+  font-synthesis: none;
+}
+
+b,
+strong {
+  font-weight: 500;
+}
+
+/* Paper grain. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+::selection {
+  background: var(--hl);
+  color: var(--hl-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--green);
+}
+
+h1 {
+  font: 400 var(--text-page) / 1.05 var(--display);
+  margin: 0 0 var(--space-6);
+  text-wrap: balance;
+}
+
+pre,
+code,
+kbd {
+  font-family: var(--mono);
+  /* Inherited from italics around it, which would resize Geist Mono. */
+  font-size-adjust: none;
+  font-size: var(--text-sm);
+}
+
+:not(pre) > code {
+  color: var(--green);
+  background: var(--surface-2);
+  padding: 0.1em 0.35em;
+}
+
+pre {
+  --surface: var(--term-surface);
+  --surface-2: var(--term-surface-2);
+  --border: var(--term-border);
+  --border-hi: var(--term-border-hi);
+  --text: var(--term-text);
+  --muted: var(--term-muted);
+  --green: var(--term-green);
+  --yellow: var(--term-yellow);
+  --red: var(--term-red);
+  margin: var(--space-4) 0;
+  padding: var(--space-5);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-hi);
+  line-height: 1.55;
+  overflow: auto;
+  max-height: 24rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+kbd {
+  padding: 1px var(--space-2);
+  border: 1px solid var(--rule);
+  font-size: var(--text-xs);
+}
+
+small,
+.dim {
+  font: var(--text-sm) / 1.5 var(--mono);
+  color: var(--muted);
+}
+
+label {
+  margin: 0;
+}
+
+dl > div {
+  display: flex;
+  gap: var(--space-5);
+  font: var(--text-sm) / 1.8 var(--mono);
+}
+
+dt {
+  min-width: 11ch;
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-right: var(--space-2);
+  vertical-align: -2px;
+  background: var(--green);
+  mask: var(--mask-chevron) center / contain no-repeat;
+  transition: rotate var(--motion-fast);
+}
+
+details[open] > summary::before {
+  rotate: 90deg;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  vertical-align: -0.1875rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+input[type="checkbox"]:checked,
+input[type="radio"]:checked {
+  background: var(--hl);
+}
+
+input[type="checkbox"]:checked::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--ink);
+  mask: var(--mask-check) center / contain no-repeat;
+}
+
+input[type="radio"]:checked::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--ink);
+}
+
+progress {
+  appearance: none;
+  width: 5rem;
+  height: 0.625rem;
+  vertical-align: middle;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+progress::-webkit-progress-value {
+  background: var(--green);
+  border-radius: 0;
+}
+
+progress::-moz-progress-bar {
+  background: var(--green);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--surface);
+}
+
+/* Agent and tool marks. */
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  vertical-align: -0.1875rem;
+  stroke-width: 1.75;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.icon.interactive {
+  color: var(--green);
+}
+
+.icon.sidecar,
+.icon.child {
+  color: var(--icon-child);
+}
+
+.icon.brain,
+.icon.loop {
+  color: var(--icon-memory);
+}
+
+.icon.swarm {
+  color: var(--icon-swarm);
+}
+
+/* § Lezer classHighlighter, shared by the notebook and Vim. */
+.tok-keyword, .tok-deleted { color: var(--term-red); }
+.tok-operator, .tok-url, .tok-regexp { color: var(--term-orange); }
+.tok-string, .tok-string2, .tok-inserted { color: var(--term-aqua); }
+.tok-typeName, .tok-className, .tok-labelName { color: var(--term-yellow); }
+.tok-number, .tok-bool, .tok-atom, .tok-literal { color: var(--term-pink); }
+.tok-propertyName, .tok-attributeName, .tok-namespace { color: var(--term-blue); }
+.tok-definition, .tok-heading, .tok-tagName, .tok-standard { color: var(--term-green); }
+.tok-comment, .tok-meta { color: var(--term-muted); }

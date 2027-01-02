@@ -1,0 +1,114 @@
+.ledger {
+  min-width: 0;
+}
+
+.index {
+  display: none;
+}
+
+@media (min-width: 68.75em) {
+  .indexed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 13.75rem;
+    gap: var(--space-8);
+    align-items: start;
+  }
+
+  .index {
+    position: sticky;
+    top: var(--space-6);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .index > button {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+}
+
+.group {
+  margin-bottom: var(--space-6);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.group > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-6);
+  background: var(--bg-deep);
+  font: 500 var(--text-sm) / 2 var(--mono);
+  scroll-margin-top: var(--space-5);
+}
+
+.group > summary::before {
+  margin-right: 0;
+}
+
+.title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+}
+
+.count {
+  color: var(--muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.usual {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.group h3 {
+  margin: 0;
+  padding: var(--space-5) var(--space-6) var(--space-1);
+  border-top: 1px solid var(--rule);
+  font: 400 var(--text-base) / 1.5 var(--mono);
+  color: var(--green);
+}
+
+.group .showAll {
+  width: 100%;
+  border-top: 1px solid var(--rule);
+  padding: var(--space-4);
+}
+
+@media (hover: hover) {
+  .group > summary .menu > button {
+    opacity: 0;
+  }
+
+  .group > summary:hover .menu > button,
+  .group > summary:focus-within .menu > button,
+  .group > summary .menu > button[aria-expanded="true"] {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 56.25em) {
+  .usual {
+    display: none;
+  }
+
+  .count {
+    margin-right: auto;
+  }
+}

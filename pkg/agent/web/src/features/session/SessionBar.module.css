@@ -1,0 +1,105 @@
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  height: 3.125rem;
+  padding: 0 var(--space-8);
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--line);
+  font: var(--text-sm) / 1.4 var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+  position: relative;
+  z-index: 8;
+}
+
+.bar a {
+  text-decoration: none;
+}
+
+.bar .back {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-6);
+  border-right: 1px solid var(--rule);
+}
+
+.bar h1 {
+  /* The global balanced wrapping would beat the bar's nowrap. */
+  text-wrap: nowrap;
+  margin: 0;
+  min-width: 2.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 500 var(--text-lg) / 1.3 var(--mono);
+  color: var(--text);
+}
+
+.project {
+  color: var(--text-2);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar > nav {
+  margin-left: auto;
+}
+
+.bar .stop {
+  margin-left: auto;
+}
+
+.bar .stop + nav {
+  margin-left: 0;
+}
+
+@media (max-width: 59.9375em) {
+  .path,
+  .project {
+    display: none;
+  }
+}
+
+/* Two rows: where you are, then what is happening and what to look at. */
+@media (max-width: 43.6875em) {
+  .bar {
+    flex-wrap: wrap;
+    height: auto;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .kind,
+  .parent,
+  .stop kbd {
+    display: none;
+  }
+
+  .bar h1 {
+    flex: 1 1 0;
+  }
+
+  .bar .menu {
+    order: 1;
+  }
+
+  .bar::after {
+    content: "";
+    order: 2;
+    flex-basis: 100%;
+    margin-top: calc(-1 * var(--space-3));
+  }
+
+  .bar .state,
+  .bar .stop,
+  .bar > nav {
+    order: 3;
+  }
+}

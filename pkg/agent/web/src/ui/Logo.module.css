@@ -1,0 +1,28 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  font: 400 var(--text-2xl) / 1.2 var(--display);
+  color: var(--text);
+}
+
+.logo :global(.icon),
+.logo i {
+  font-style: normal;
+  color: var(--green);
+}
+
+.logo .blink {
+  animation: blink 1.1s step-end infinite;
+}
+
+@keyframes blink {
+  56% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo .blink {
+    animation: none;
+  }
+}

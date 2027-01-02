@@ -1,0 +1,17 @@
+.copy {
+  display: grid;
+  place-content: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0;
+  color: var(--muted);
+}
+
+.copy:hover,
+.copy.done {
+  color: var(--green);
+}
+
+.copy.failed {
+  color: var(--red);
+}

@@ -19,7 +19,8 @@ is granted by the harness and travels through a named, policy-checked code path.
 ### D1. Server = execution host; TUI = pure client. No single-run mode.
 The `<binary> server` process is the only thing that executes tools, spawns
 subagents, and talks to the model. The TUI (`<binary>`) is a client that
-attaches over HTTP/SSE. There is deliberately **no** "run everything in the
+attaches over HTTP/SSE. The web UI (`<binary> ui`) is a second such client: it
+serves its own files and relays `/v1` to the server. There is deliberately **no** "run everything in the
 client process" mode — the server is the chokepoint for policy and isolation.
 
 ### D2. The harness grants capability; the model never asks for it.

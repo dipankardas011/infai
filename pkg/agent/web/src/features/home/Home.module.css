@@ -1,0 +1,43 @@
+.home {
+  display: block;
+  overflow-y: auto;
+}
+
+.wrap {
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-8) var(--space-10);
+}
+
+.home h1 {
+  margin: 0 0 var(--space-6);
+}
+
+.home h1 span {
+  color: var(--green);
+}
+
+.home h2 {
+  margin: 0 0 var(--space-4);
+  font: 500 var(--text-xs) / 1.8 var(--mono);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--green);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: var(--space-9) 0 var(--space-6);
+}
+
+.filters input {
+  flex: 1 1 15rem;
+}
+
+@media (max-width: 40em) {
+  .wrap {
+    padding: var(--space-7) var(--space-6) var(--space-10);
+  }
+}

@@ -1,0 +1,113 @@
+/* The only place for colour literals, font stacks and the size scales.
+   § gh-pages style.css `.is-w` (the "desk" palette) */
+:root {
+  color-scheme: light;
+
+  --bg: #e3ecdc;
+  --bg-deep: #d6e1ce;
+  --surface: #eef4e9;
+  --surface-2: #d9e4d1;
+  --border: #c6d4bc;
+  --border-hi: #a3b597;
+  --text: #18231c;
+  --text-2: #2c3a31;
+  --muted: #3b4940;
+  --green: #1d6b55;
+  --hl: #8cc79c;
+  --hl-ink: #1b2420;
+  --yellow: #7d5a0e;
+  --red: #b3363a;
+  --ink: #18231c;
+
+  --paper: color-mix(in srgb, var(--surface) 55%, #fff);
+  /* The two strengths of line: around a box or control, and between its parts. */
+  --line: color-mix(in srgb, var(--ink) 54%, transparent);
+  --rule: color-mix(in srgb, var(--ink) 16%, transparent);
+  --hover: color-mix(in srgb, var(--hl) 45%, transparent);
+  --on-red: #fff;
+  --attention: #fdf3d6;
+  --scrim: rgba(24, 35, 28, 0.35);
+  --scrim-light: rgba(24, 35, 28, 0.17);
+  --grid-major: rgba(29, 107, 85, 0.11);
+  --grid-minor: rgba(29, 107, 85, 0.055);
+
+  /* Terminal material stays dark on the paper. */
+  --term-surface: #272e33;
+  --term-surface-2: #2e383c;
+  --term-border: #374145;
+  --term-border-hi: #495156;
+  --term-text: #d3c6aa;
+  --term-muted: #9da9a0;
+  --term-green: #a7c080;
+  --term-aqua: #83c092;
+  --term-blue: #7fbbb3;
+  --term-pink: #d699b6;
+  --term-orange: #e69875;
+  --term-yellow: #dbbc7f;
+  --term-red: #e67e80;
+  --diff-add: rgba(131, 192, 146, 0.13);
+  --diff-del: rgba(230, 126, 128, 0.13);
+
+  /* Agent and tool marks; branch lines of the map. */
+  --icon-child: #2b647c;
+  --icon-memory: #7d3f72;
+  --icon-swarm: #a9431f;
+  --line-1: #9a6a00;
+  --line-2: #8a3f6e;
+  --line-3: #2d5f91;
+  --line-4: #a14a24;
+
+  /* The logo and large page titles only. */
+  --display: "Bitcount Grid Single", "Geist Mono", monospace;
+  /* Only what an agent wrote: messages, thinking, sidecar reports, compaction summaries. */
+  --serif: "Newsreader", Georgia, serif;
+  /* Italics, and the quieter voice: quotes, thinking, hints, intros, empty lists. */
+  --italic: "Victor Mono", "Geist Mono", monospace;
+  /* For font-size-adjust. Above the x-height of Newsreader (0.45), as its strokes
+     are thinner and look small beside it. */
+  --italic-fit: 0.52;
+  /* Everything else. */
+  --mono: "Geist Mono", ui-monospace, Menlo, monospace;
+
+  /* Shapes for pseudo-elements, which cannot hold an Icon. Drawn as masks. */
+  --mask-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  --mask-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='square'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+
+  /* The only font sizes. styles/type.test.js refuses any other. */
+  --text-xs: 0.6875rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.625rem;
+  --text-page: clamp(1.8rem, 3vw, 2.5rem);
+  /* For small capitals in --text-xs. */
+  --track-label: 0.08em;
+
+  --space-1: 0.125rem;
+  --space-2: 0.25rem;
+  --space-3: 0.375rem;
+  --space-4: 0.5rem;
+  --space-5: 0.75rem;
+  --space-6: 1rem;
+  --space-7: 1.25rem;
+  --space-8: 1.5rem;
+  --space-9: 2rem;
+  --space-10: 3rem;
+
+  --control-sm: 1.75rem;
+  --control-md: 2.25rem;
+
+  --motion-fast: 0.16s;
+  --motion: 0.3s;
+  --motion-pulse: 1.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0s;
+    --motion: 0s;
+    --motion-pulse: 0s;
+  }
+}

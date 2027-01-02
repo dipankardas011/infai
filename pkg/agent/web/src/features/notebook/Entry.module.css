@@ -1,0 +1,199 @@
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--gap);
+  align-content: start;
+}
+
+.row > * {
+  min-width: 0;
+}
+
+/* One stretch of work: a mark on the margin line, and a rule before the next. */
+.step {
+  --above: 0px;
+  position: relative;
+}
+
+.step + .step {
+  --above: var(--space-7);
+  margin-top: var(--space-2);
+  padding-top: var(--above);
+}
+
+.step + .step::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--gutter) - 0.875rem);
+  right: calc(var(--margin-w) + var(--gap) + var(--pad));
+  border-top: 1px solid var(--rule);
+}
+
+.step::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--above) + 0.625rem);
+  left: calc(var(--gutter) - 0.875rem - 3px);
+  width: 7px;
+  height: 7px;
+  background: var(--green);
+}
+
+.prose {
+  padding: 0 var(--pad) 0 var(--gutter);
+}
+
+.prose > * {
+  margin: 0 0 var(--space-6);
+}
+
+.margin {
+  padding: 0 var(--pad) var(--space-6) var(--gutter);
+}
+
+@media (min-width: 81.25em) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) var(--margin-w);
+  }
+
+  .row > * {
+    grid-column: 1;
+  }
+
+  .row > .margin {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    padding: var(--space-1) 0 var(--space-6);
+  }
+
+  /* Keeps the second stretch of prose next to the first, however tall the note. */
+  .row.split {
+    grid-template-rows: auto 1fr;
+  }
+
+  .row.withTools:not(.split) > .margin {
+    grid-row: 1;
+  }
+
+  .row > .prose:first-child {
+    grid-row: 1;
+  }
+}
+
+.entry {
+  animation: rise var(--motion) ease-out backwards;
+  scroll-margin-top: var(--space-7);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 0.625rem;
+  }
+}
+
+.queued {
+  opacity: 0.5;
+}
+
+.head {
+  position: relative;
+  padding-top: var(--space-7);
+}
+
+.number {
+  position: absolute;
+  left: 0;
+  top: var(--space-7);
+  width: calc(var(--gutter) - 1.5rem);
+  padding-top: var(--space-4);
+  text-align: right;
+  font: 500 var(--text-base) / 1.65 var(--mono);
+  color: var(--green);
+}
+
+.request {
+  /* Its bar lies on the margin line, so its text starts where the prose does. */
+  margin: 0 var(--pad) var(--space-8) calc(var(--gutter) - 0.875rem);
+  padding: var(--space-4) var(--space-6) var(--space-4) 0.75rem;
+  background: var(--surface-2);
+  border-left: 2px solid var(--green);
+}
+
+.entry + .entry .head {
+  padding-top: var(--space-10);
+}
+
+.entry + .entry .number {
+  top: var(--space-10);
+}
+
+.entry + .entry .head::before {
+  content: "";
+  position: absolute;
+  top: var(--space-6);
+  left: calc(var(--gutter) - 0.875rem);
+  right: calc(var(--margin-w) + var(--gap) + var(--pad));
+  border-top: 1px solid var(--line);
+}
+
+.request h2 {
+  margin: 0;
+  font: 400 var(--text-base) / 1.65 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.request h2.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  overflow: hidden;
+}
+
+.request .expand {
+  margin-top: var(--space-3);
+  padding: 0;
+  color: var(--green);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* § Queued requests follow the last server entry but have no data-entry. */
+  [data-running="true"] > .entry:nth-last-child(1 of [data-entry]) > .step:last-child::after {
+    animation: pulse var(--motion-pulse) ease-in-out infinite;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (max-width: 43.6875em) {
+  /* There is no margin line to mark. */
+  .step::after {
+    display: none;
+  }
+
+  .number,
+  .entry + .entry .number {
+    position: static;
+    display: block;
+    width: auto;
+    padding-left: var(--gutter);
+    text-align: left;
+    font-size: var(--text-lg);
+  }
+
+  .entry + .entry .head {
+    padding-top: var(--space-9);
+  }
+
+  .entry + .entry .head::before {
+    top: var(--space-5);
+  }
+}

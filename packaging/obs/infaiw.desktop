@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=infaiw
+Comment=Agent harness for infai
+Exec=infaiw ui
+Icon=infaiw
+Terminal=false
+Categories=Development;
+StartupNotify=true
+StartupWMClass=infaiw

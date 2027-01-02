@@ -1,0 +1,35 @@
+.tasks {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding-left: 0;
+  overflow-wrap: anywhere;
+  font: var(--text-sm) / 1.7 var(--mono);
+}
+
+.tasks li {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  column-gap: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+/* On the first line of a title that wraps. */
+.tasks :global(.icon) {
+  margin-top: 0.1875rem;
+}
+
+.tasks small {
+  display: none;
+}
+
+.completed {
+  color: var(--muted);
+}
+
+.in_progress {
+  color: var(--yellow);
+}
+
+.pending {
+  color: inherit;
+}

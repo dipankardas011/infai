@@ -1,0 +1,114 @@
+.desk {
+  margin-top: var(--space-9);
+}
+
+.desk ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-7);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desk li {
+  display: flex;
+  min-width: 0;
+  animation: lay var(--motion) ease-out backwards;
+}
+
+@keyframes lay {
+  from {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+}
+
+.slip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 10.5rem;
+  padding: var(--space-6) var(--space-6) var(--space-5);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    border-color var(--motion-fast),
+    translate var(--motion-fast);
+}
+
+.desk li .slip:hover,
+.desk li .slip:focus-visible {
+  border-color: var(--ink);
+  translate: 0 -2px;
+}
+
+.project,
+.foot {
+  font: var(--text-sm) / 1.6 var(--mono);
+  color: var(--muted);
+}
+
+.project {
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: var(--text-lg) / 1.3 var(--mono);
+}
+
+.slip.need {
+  background: var(--attention);
+  border-color: var(--yellow);
+}
+
+/* At the foot of the slip, however long the name. */
+.slip > .status {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+  white-space: nowrap;
+}
+
+.foot > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 62.5em) {
+  .desk ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40em) {
+  .desk ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .slip {
+    min-height: 0;
+  }
+}
