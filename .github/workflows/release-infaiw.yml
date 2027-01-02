@@ -163,6 +163,10 @@ jobs:
 
             def install
               bin.install "infaiw"
+              on_linux do
+                (share/"applications").install "infaiw.desktop"
+                (share/"icons/hicolor/scalable/apps").install "infaiw.svg"
+              end
             end
 
             post_install_steps do

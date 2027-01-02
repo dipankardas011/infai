@@ -42,7 +42,8 @@ export function useSessionPage(id: string, sessions: SessionSummary[], onChange:
   const agents = [...new Map([...sessions.filter((s) => s.parent_id === id), ...timeline.children].map((c) => [c.id, c])).values()];
 
   // The session list shows names and statuses that only the server knows.
-  useEffect(onChange, [onChange, status, viewMeta?.id, viewMeta?.name, closed]);
+  // onChange may return a promise now; an effect must not return it as cleanup.
+  useEffect(() => { onChange(); }, [onChange, status, viewMeta?.id, viewMeta?.name, closed]);
   useEffect(() => {
     if (parentId) api.identity(parentId).then((p) => setParentName(p.name), () => {});
   }, [parentId]);

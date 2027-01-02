@@ -9,6 +9,7 @@ import type { Project, SessionSummary } from "./lib/types";
 import { AskHost } from "./ui/Ask";
 import { Browser } from "./features/browser/Browser";
 import { Help } from "./features/help/Help";
+import { ConnectionError, Splash, SPLASH_MS } from "./features/splash/Splash";
 import { Home } from "./features/home/Home";
 import { LineMapPage } from "./features/linemap/LineMapPage";
 import { Mcp } from "./features/mcp/Mcp";
@@ -40,18 +41,21 @@ function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  const [boot, setBoot] = useState<"splash" | "ready" | "failed">("splash");
+  const [bootError, setBootError] = useState("");
   const [switching, setSwitching] = useState(false);
   const [askPersona, setAskPersona] = useState(false);
   const { pathname, search } = useLocation();
   // Only the answer to the newest request counts.
   const asked = useRef(0);
+  const booted = useRef(false);
   const navigate = useNavigate();
 
   const refresh = useCallback(() => {
     const request = ++asked.current;
-    Promise.all([api.sessions(), api.projects()]).then(
+    return Promise.all([api.sessions(), api.projects()]).then(
       ([all, named]) => {
-        if (request !== asked.current) return;
+        if (request !== asked.current) return { ok: true as const };
         const focused = document.activeElement as HTMLElement | null;
         flushSync(() => {
           setSessions(all);
@@ -61,26 +65,52 @@ function App() {
         });
         // Reordering the list moves elements, which drops their focus.
         if (focused?.isConnected && focused !== document.activeElement) focused.focus({ preventScroll: true });
+        return { ok: true as const };
       },
       (e: Error) => {
         if (request === asked.current) setError(`Cannot list sessions: ${e.message}`);
+        return { ok: false as const, error: e.message };
       },
     );
   }, []);
 
-  useEffect(refresh, [refresh, pathname, switching]);
+  // Keep the splash up for at least its full animation, while the first
+  // connection is checked. A failed check gets a full error page, not a toast.
+  useEffect(() => {
+    let live = true;
+    const started = Date.now();
+    void refresh().then((result) => {
+      const wait = Math.max(0, SPLASH_MS - (Date.now() - started));
+      window.setTimeout(() => {
+        if (!live) return;
+        if (result.ok) setBoot("ready");
+        else {
+          setBootError(result.error);
+          setBoot("failed");
+        }
+      }, wait);
+    });
+    return () => { live = false; };
+  }, [refresh]);
+  useEffect(() => {
+    if (boot !== "ready") return;
+    if (!booted.current) { booted.current = true; return; }
+    void refresh();
+  }, [refresh, pathname, switching, boot]);
   useEffect(() => {
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") refresh();
+      if (boot === "ready" && document.visibilityState === "visible") void refresh();
     }, 5000);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, boot]);
   // As in the TUI, an error (an older server) leaves the user alone.
   useEffect(() => {
-    if (!sessionStorage.getItem("persona-skipped")) api.persona().then((has) => setAskPersona(!has), () => {});
-  }, []);
+    if (boot !== "ready" || sessionStorage.getItem("persona-skipped")) return;
+    api.persona().then((has) => setAskPersona(!has), () => {});
+  }, [boot]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (boot !== "ready") return;
       const dialog = document.querySelector("[role=dialog]");
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -94,18 +124,22 @@ function App() {
       else return;
       e.preventDefault();
     };
+    const onFocus = () => { if (boot === "ready") void refresh(); };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("focus", refresh);
+    window.addEventListener("focus", onFocus);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", onFocus);
     };
-  }, [refresh, switching, navigate]);
+  }, [refresh, switching, navigate, boot]);
 
   const skipPersona = () => {
     sessionStorage.setItem("persona-skipped", "1");
     setAskPersona(false);
   };
+
+  if (boot === "splash") return <Splash />;
+  if (boot === "failed") return <ConnectionError message={bootError} onRetry={() => window.location.reload()} />;
 
   return (
     <>

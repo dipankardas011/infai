@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -32,7 +33,7 @@ func newUICmd() *cobra.Command {
 	var uiPort int
 	cmd := &cobra.Command{
 		Use:   "ui",
-		Short: "run the web UI as a client of an agent server",
+		Short: "open the infaiw desktop window",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runUI(cmd, uiPort, noOpen)
@@ -45,7 +46,9 @@ func newUICmd() *cobra.Command {
 	return cmd
 }
 
-// runUI serves until interrupted; closing the window does not stop it.
+// runUI serves until interrupted or, when Chromium is available, until its
+// window closes. The page handles a missing agent server itself, so the window
+// can explain the failure instead of exiting silently.
 func runUI(cmd *cobra.Command, uiPort int, noOpen bool) error {
 	if !web.Built() {
 		return errors.New("this binary has no web UI: run `make web-build`, then rebuild infaiw")
@@ -60,17 +63,9 @@ func runUI(cmd *cobra.Command, uiPort int, noOpen bool) error {
 	}
 	serverHost := strings.Trim(host, "[]")
 	server := &url.URL{Scheme: "http", Host: net.JoinHostPort(serverHost, strconv.Itoa(port))}
-	if err := checkAgentServer(cmd.Context(), server.String()); err != nil {
-		return err
-	}
 
-	// Loopback only: whoever reaches this port drives the agent server.
-	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(uiPort)))
-	if err != nil {
-		return fmt.Errorf("web UI port %d is unavailable (is `infaiw ui` already running?), choose another with --ui-port: %w", uiPort, err)
-	}
-	target := "http://" + listener.Addr().String() + route
 	// Folders are the server's, so ours only means something on the same machine.
+	cwdQuery := ""
 	if httpguard.Loopback(serverHost) {
 		// Resolved the way the TUI stores it, so projects match across both clients.
 		cwd, err := os.Getwd()
@@ -80,52 +75,71 @@ func runUI(cmd *cobra.Command, uiPort int, noOpen bool) error {
 		if resolved, err := filepath.EvalSymlinks(cwd); err == nil {
 			cwd = resolved
 		}
-		target += "?" + url.Values{"cwd": {cwd}}.Encode()
+		cwdQuery = "?" + url.Values{"cwd": {cwd}}.Encode()
 	}
+
+	// Loopback only: whoever reaches this port drives the agent server.
+	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(uiPort)))
+	if err != nil {
+		// A second click can reuse the already-running UI proxy.
+		existing := "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(uiPort)) + route + cwdQuery
+		if isInfaiwUI(existing) {
+			if openErr := openWindow(existing); openErr == nil {
+				return nil
+			}
+		}
+		return fmt.Errorf("web UI port %d is unavailable (is `infaiw ui` already running?), choose another with --ui-port: %w", uiPort, err)
+	}
+	target := "http://" + listener.Addr().String() + route + cwdQuery
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ui := &http.Server{Handler: httpguard.Wrap(listener.Addr(), web.ClientHandler(server)), ReadHeaderTimeout: 10 * time.Second}
 	// Event streams never finish on their own, so connections are cut, not drained.
 	context.AfterFunc(ctx, func() { _ = ui.Close() })
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- ui.Serve(listener) }()
 
 	fmt.Fprintln(cmd.OutOrStdout(), target)
 	fmt.Fprintf(cmd.ErrOrStderr(), "web UI for %s; Ctrl+C stops it\n", server)
 	if !noOpen {
 		// The URL is printed, so a window that will not open is not fatal.
-		if err := openWindow(target); err != nil {
-			fmt.Fprintln(cmd.ErrOrStderr(), err)
-		}
+		openDesktop(target, stop, cmd.ErrOrStderr())
 	}
-	if err := ui.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+	if err := <-serveErr; !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
 }
 
-func checkAgentServer(ctx context.Context, base string) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+func isInfaiwUI(target string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/projects", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return err
+		return false
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("no agent server at %s (start one with `infaiw server`): %w", base, err)
+		return false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s does not answer as an agent server (status %d)", base, resp.StatusCode)
+		return false
 	}
-	return nil
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	return err == nil && strings.Contains(string(body), "<title>infaiw</title>")
 }
 
-// openWindow prefers a chromeless Chromium window and falls back to the
+// openWindow opens a chromeless Chromium window, or falls back to the
 // desktop's default browser.
 func openWindow(target string) error {
 	if browser := findChromium(); browser != "" {
-		return startDetached(browser, "--app="+target)
+		args := []string{"--app=" + target}
+		if runtime.GOOS == "linux" {
+			args = append(args, "--class=infaiw")
+		}
+		return startDetached(browser, args...)
 	}
 	opener := "xdg-open"
 	if runtime.GOOS == "darwin" {
@@ -135,6 +149,58 @@ func openWindow(target string) error {
 		return fmt.Errorf("open a browser (the URL above works in any): %w", err)
 	}
 	return nil
+}
+
+var errNoChromium = errors.New("no Chromium-based browser found")
+
+// openDesktop opens the app window. A dedicated Chromium profile keeps this
+// window's process separate so closing it can stop the UI proxy. If Chromium
+// is unavailable, fall back to the desktop's default browser.
+func openDesktop(target string, stop context.CancelFunc, stderr io.Writer) {
+	process, err := startDesktopWindow(target)
+	if err == nil {
+		go func() {
+			_ = process.Wait()
+			stop()
+		}()
+		return
+	}
+	if !errors.Is(err, errNoChromium) {
+		fmt.Fprintln(stderr, err)
+	}
+	if err := openWindow(target); err != nil {
+		fmt.Fprintln(stderr, err)
+	}
+}
+
+func startDesktopWindow(target string) (*exec.Cmd, error) {
+	browser := findChromium()
+	if browser == "" {
+		return nil, errNoChromium
+	}
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	profile := filepath.Join(configDir, "infaiw", "desktop-browser")
+	if err := os.MkdirAll(profile, 0o700); err != nil {
+		return nil, err
+	}
+	args := []string{
+		"--app=" + target,
+		"--user-data-dir=" + profile,
+		"--no-first-run",
+		"--no-default-browser-check",
+		"--disable-background-mode",
+	}
+	if runtime.GOOS == "linux" {
+		args = append(args, "--class=infaiw")
+	}
+	process := exec.Command(browser, args...)
+	if err := process.Start(); err != nil {
+		return nil, err
+	}
+	return process, nil
 }
 
 func findChromium() string {

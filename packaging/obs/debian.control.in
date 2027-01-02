@@ -9,5 +9,6 @@ Build-Depends: debhelper-compat (= 13)
 Package: infaiw
 Architecture: any
 Depends: ${misc:Depends}
+Recommends: chromium | chromium-browser
 Description: Agent and workflow engine for infai
  Agent and workflow engine for infai.
