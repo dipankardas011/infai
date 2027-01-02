@@ -2,14 +2,14 @@ import { useNavigate } from "react-router";
 import { api } from "../../lib/api";
 import { markClosed } from "../../lib/closed";
 import { download } from "../../lib/dom";
-import { oneLine, pages, parseSubmission } from "../../lib/text";
+import { pages, parseSubmission } from "../../lib/text";
 import type { ChatImage, McpPrompt } from "../../lib/types";
 import { confirmDialog, promptDialog } from "../../ui/Ask";
 import type { SessionPage } from "./useSessionPage";
 
 // Everything the reader can ask of the session, by button, key or command.
 export function useSessionActions(page: SessionPage) {
-  const { id, meta, timeline, dispatch, setMeta, setInfo, rejoin, end, onChange } = page;
+  const { id, meta, timeline, dispatch, setMeta, setInfo, end, onChange } = page;
   const { setMessage, setOpen, thinking, setThinking, thinkingLevels, setArmed, composer } = page;
   const { live, running, child, closed, closable, parentId, agents } = page;
   const { policy, policies } = timeline;
@@ -102,12 +102,6 @@ export function useSessionActions(page: SessionPage) {
     }, fail);
   };
 
-  const branch = (eventId: string, label: string) =>
-    api.branch(id, eventId).then(() => {
-      setMessage({ text: `Branch selected at "${oneLine(label, 80)}"`, error: false });
-      rejoin();
-    }, fail);
-
   const renderPrompt = (prompt: McpPrompt, args: Record<string, string>) =>
     api.renderPrompt(id, prompt.server, prompt.name, args).then(
       (messages) => composer.current?.set(messages.map((m) => m.content ?? "").join("\n\n")),
@@ -121,7 +115,7 @@ export function useSessionActions(page: SessionPage) {
     if (name === "/model") pickModel();
     else if (name === "/rename") void rename(arg);
     else if (name === "/compact") compact();
-    else if (name === "/timeline") setOpen({ kind: "branches" });
+    else if (name === "/timeline") navigate(`/sessions/${id}/map`);
     else if (name === "/report") report();
     else if (name === "/stats") setOpen({ kind: "stats" });
     else if (name === "/close") close();
@@ -156,7 +150,7 @@ export function useSessionActions(page: SessionPage) {
     }
   };
 
-  return { cancel, choosePolicy, cyclePolicy, cycleThinking, pickModel, setModel, rename, compact, report, close, remove, branch, renderPrompt, runCommand, send };
+  return { cancel, choosePolicy, cyclePolicy, cycleThinking, pickModel, setModel, rename, compact, report, close, remove, renderPrompt, runCommand, send };
 }
 
 export type SessionActions = ReturnType<typeof useSessionActions>;

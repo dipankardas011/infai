@@ -57,7 +57,9 @@ export function Recall({ recall }: { recall: MemoryRecall }) {
               : (m.matched ?? []).join(", ")}
           </small>
           <p>{m.description}</p>
-          <p>⤷ {m.condition}</p>
+          <p>
+            <Icon name="nested" /> {m.condition}
+          </p>
           {m.exception && <p>! {m.exception}</p>}
         </div>
       ))}

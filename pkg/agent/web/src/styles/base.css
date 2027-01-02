@@ -1,9 +1,15 @@
 @import "@fontsource/bitcount-grid-single/latin-400.css";
 @import "@fontsource/newsreader/latin-400.css";
-@import "@fontsource/newsreader/latin-400-italic.css";
 @import "@fontsource/newsreader/latin-500.css";
+@import "@fontsource/newsreader/latin-600.css";
 @import "@fontsource/geist-mono/latin-400.css";
 @import "@fontsource/geist-mono/latin-500.css";
+@import "@fontsource/victor-mono/latin-400-italic.css";
+@import "@fontsource/victor-mono/latin-600-italic.css";
+/* Arrows and box drawing, for what agents and commands print. */
+@import "@fontsource/newsreader/extra-400.css";
+@import "@fontsource/geist-mono/extra-400.css";
+@import "@fontsource/geist-mono/symbols2-400.css";
 
 /* Reset and native elements. Controls are styled by src/ui. */
 
@@ -18,6 +24,13 @@
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--border-hi) transparent;
+}
+
+/* Everything is sized in rem. The base is the size set in the browser, and grows
+   from a 1600px window to half as large again at 3200px. The share that is not
+   in vw is what lets zoom still enlarge the page. */
+html {
+  font-size: clamp(100%, 50% + 0.5vw, 150%);
 }
 
 html,
@@ -36,8 +49,15 @@ body {
     linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
   background-size: 110px 110px, 110px 110px, 22px 22px, 22px 22px;
   color: var(--text);
-  font: var(--fs-prose) / 1.6 var(--body);
+  font: var(--text-base) / 1.6 var(--mono);
   -webkit-font-smoothing: antialiased;
+  /* A weight that is not loaded must not be smeared from another. */
+  font-synthesis: none;
+}
+
+b,
+strong {
+  font-weight: 500;
 }
 
 /* Paper grain. */
@@ -80,7 +100,7 @@ a {
 }
 
 h1 {
-  font: 400 var(--fs-page) / 1.05 var(--display);
+  font: 400 var(--text-page) / 1.05 var(--display);
   margin: 0 0 var(--space-6);
   text-wrap: balance;
 }
@@ -89,7 +109,9 @@ pre,
 code,
 kbd {
   font-family: var(--mono);
-  font-size: var(--fs-ui);
+  /* Inherited from italics around it, which would resize Geist Mono. */
+  font-size-adjust: none;
+  font-size: var(--text-sm);
 }
 
 :not(pre) > code {
@@ -121,13 +143,14 @@ pre {
 }
 
 kbd {
-  padding: 0 0.4em;
-  border: 1px solid currentcolor;
+  padding: 1px var(--space-2);
+  border: 1px solid var(--rule);
+  font-size: var(--text-xs);
 }
 
 small,
 .dim {
-  font: var(--fs-ui) / 1.5 var(--mono);
+  font: var(--text-sm) / 1.5 var(--mono);
   color: var(--muted);
 }
 
@@ -138,7 +161,7 @@ label {
 dl > div {
   display: flex;
   gap: var(--space-5);
-  font: var(--fs-ui) / 1.8 var(--mono);
+  font: var(--text-sm) / 1.8 var(--mono);
 }
 
 dt {
@@ -161,12 +184,20 @@ summary::-webkit-details-marker {
 }
 
 summary::before {
-  content: "▸ ";
-  color: var(--green);
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-right: var(--space-2);
+  vertical-align: -2px;
+  background: var(--green);
+  mask: var(--mask-chevron) center / contain no-repeat;
+  transition: rotate var(--motion-fast);
 }
 
 details[open] > summary::before {
-  content: "▾ ";
+  rotate: 90deg;
 }
 
 input[type="checkbox"],
@@ -174,14 +205,14 @@ input[type="radio"] {
   appearance: none;
   display: inline-grid;
   place-content: center;
-  width: 16px;
-  height: 16px;
+  width: 1rem;
+  height: 1rem;
   margin: 0;
   padding: 0;
-  vertical-align: -3px;
+  vertical-align: -0.1875rem;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
   cursor: pointer;
 }
 
@@ -191,45 +222,34 @@ input[type="radio"]:checked {
 }
 
 input[type="checkbox"]:checked::before {
-  content: "✓";
-  font: 500 var(--fs-ui) / 1 var(--mono);
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--ink);
+  mask: var(--mask-check) center / contain no-repeat;
 }
 
 input[type="radio"]:checked::before {
   content: "";
-  width: 8px;
-  height: 8px;
+  width: 0.5rem;
+  height: 0.5rem;
   background: var(--ink);
 }
 
-meter,
 progress {
   appearance: none;
-  width: 80px;
-  height: 10px;
+  width: 5rem;
+  height: 0.625rem;
   vertical-align: middle;
   background: var(--surface);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
 }
 
-meter::-webkit-meter-inner-element {
-  display: block;
-}
-
-meter::-webkit-meter-bar {
-  height: 8px;
-  background: var(--surface);
-  border: 0;
-  border-radius: 0;
-}
-
-meter::-webkit-meter-optimum-value,
 progress::-webkit-progress-value {
   background: var(--green);
   border-radius: 0;
 }
 
-meter::-moz-meter-bar,
 progress::-moz-progress-bar {
   background: var(--green);
 }
@@ -242,10 +262,12 @@ progress::-webkit-progress-bar {
 .icon {
   display: inline-block;
   flex: none;
-  width: 1.1em;
-  height: 1.1em;
-  vertical-align: -0.18em;
-  fill: currentcolor;
+  width: 1rem;
+  height: 1rem;
+  vertical-align: -0.1875rem;
+  stroke-width: 1.75;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
 }
 
 .icon.interactive {

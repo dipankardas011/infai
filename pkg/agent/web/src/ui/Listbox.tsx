@@ -5,7 +5,6 @@ export interface Option {
   key: string;
   label: string;
   detail?: string;
-  depth?: number;
 }
 
 // The list under a text field that keeps the focus: picker and suggestions.
@@ -29,7 +28,6 @@ export function Listbox<T extends Option>({
           key={option.key}
           role="option"
           aria-selected={i === selected}
-          style={option.depth ? { paddingLeft: `${0.9 + option.depth}rem` } : undefined}
           ref={i === selected ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
           // The field keeps the focus.
           onMouseDown={(e) => e.preventDefault()}

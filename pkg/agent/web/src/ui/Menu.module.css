@@ -6,9 +6,9 @@
 }
 
 .menu .trigger {
-  min-width: var(--control-sm);
-  font-size: var(--fs-title);
-  line-height: 1;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0;
 }
 
 .list {
@@ -17,10 +17,10 @@
   right: 0;
   z-index: 5;
   display: grid;
-  min-width: 200px;
+  min-width: 12.5rem;
   padding: var(--space-2);
   background: var(--paper);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
 }
 
 .menu .item {

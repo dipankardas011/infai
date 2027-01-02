@@ -90,6 +90,22 @@ describe("timeline reducer", () => {
   });
 });
 
+describe("a compacted history", () => {
+  it("shows its summary as a notice, not as a request", () => {
+    const content = '<context-summary>\n## Why\nShip it.\n</context-summary>\n\n<task_checklist source="harness">\n{}\n</task_checklist>';
+    const state = fromView(view({ history: [{ role: "user", content }, { role: "user", content: "go on" }] }), []);
+    expect(state.items).toMatchObject([
+      { kind: "notice", text: "Context compacted\n\n## Why\nShip it." },
+      { kind: "user", text: "go on" },
+    ]);
+  });
+
+  it("leaves a request that only mentions the tag alone", () => {
+    const state = fromView(view({ history: [{ role: "user", content: "why does <context-summary> show up?" }] }), []);
+    expect(state.items).toMatchObject([{ kind: "user" }]);
+  });
+});
+
 describe("timeline side state", () => {
   const named = (name: string, args: string): StreamEvent => ({ delta_kind: "tool_call", tool_call: { id: "t", function: { name, arguments: args } } });
   const checklist = '{"items":[{"title":"x","description":"","status":"pending"}]}';
@@ -114,7 +130,7 @@ describe("timeline side state", () => {
     }
   });
 
-  it("shows a skill load, usage and a policy change", () => {
+  it("shows a skill load; usage and the policy are not part of the transcript", () => {
     const state = run(
       emptyTimeline,
       named("read_skill", '{"name":"go"}'),
@@ -122,9 +138,9 @@ describe("timeline side state", () => {
       { delta_kind: "agent_usage", content: '{"prompt_tokens":1,"completion_tokens":2,"total_tokens":3}' },
       { delta_kind: "hitl_policy_changed", content: "strict" },
     );
-    expect(state.items).toMatchObject([{ text: "Skill loaded: go" }, { text: "Tool policy: strict" }]);
+    expect(state.items).toMatchObject([{ text: "Skill loaded: go" }]);
     expect(state.usage?.total_tokens).toBe(3);
     expect(state.policy).toBe("strict");
-    expect(reduce(state, { type: "policy", policy: "strict", policies: ["strict"] }).items).toHaveLength(2);
+    expect(reduce(state, { type: "policy", policy: "full", policies: ["full"] })).toMatchObject({ policy: "full", items: state.items });
   });
 });

@@ -97,7 +97,7 @@ function read(event: TimelineEvent, callNames: Map<string, string>): Step {
   const step: Step = { event, kind: "step", counted: false, text: "", calls: [] };
   if (event.kind === "compaction" || record?.compaction) {
     const text = record?.compaction?.summary ?? preview?.text?.replace(/^context compacted: /, "") ?? "";
-    return { ...step, kind: "compaction", counted: true, text };
+    return { ...step, kind: "compaction", text };
   }
   if (event.kind === "sidecar_loop") {
     const text = record?.text ?? preview?.text ?? "";
@@ -221,7 +221,7 @@ export function buildMap(view: TimelineView): LineMap {
   for (const stop of stops) {
     const step = steps.get(stop.id)!;
     const before = (stop.parent && numbers.get(stop.parent)) || 0;
-    const n = stop.kind === "compaction" ? 1 : before + (step.counted ? 1 : 0);
+    const n = stop.kind === "compaction" ? 0 : before + (step.counted ? 1 : 0);
     numbers.set(stop.id, n);
     if (stop.kind === "station") stop.n = n;
   }

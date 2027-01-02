@@ -1,8 +1,8 @@
 import { Link } from "react-router";
-import { taskMark } from "../../lib/format";
 import { agentIcon } from "../../lib/icons";
 import type { SessionStatus, Task } from "../../lib/types";
 import { Icon } from "../../ui/Icon";
+import { Status } from "../../ui/Status";
 import { Checklist } from "./Checklist";
 import styles from "./SessionRail.module.css";
 
@@ -32,7 +32,7 @@ function Agents({ agents }: { agents: Agent[] }) {
           <Link to={`/sessions/${c.id}`} className={styles.agent}>
             <Icon name={agentIcon(c.agent_kind)} />
             <span>{c.name || c.agent_kind}</span>
-            <small>{c.status?.replaceAll("_", " ") ?? "saved"}</small>
+            {c.status ? <Status status={c.status} /> : <small>saved</small>}
           </Link>
         </li>
       ))}
@@ -72,7 +72,7 @@ export function SessionStrip({ tasks, agents }: { tasks: Task[]; agents: Agent[]
         <details>
           <summary>
             tasks {done(tasks)}/{tasks.length}
-            {current && ` · ${taskMark.in_progress} ${current.title}`}
+            {current && ` · ${current.title}`}
           </summary>
           <Progress tasks={tasks} />
         </details>

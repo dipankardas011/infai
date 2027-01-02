@@ -6,16 +6,28 @@
   margin-top: 0;
 }
 
+.markdown em,
+.markdown blockquote {
+  font-family: var(--italic);
+  font-size-adjust: var(--italic-fit);
+  font-style: italic;
+}
+
+.markdown em strong,
+.markdown strong em {
+  font-weight: 600;
+}
+
 .markdown table {
   border-collapse: collapse;
   display: block;
   overflow-x: auto;
-  font-size: var(--fs-prose-sm);
+  font-size: var(--text-base);
 }
 
 .markdown th,
 .markdown td {
-  border: 1px solid var(--border-hi);
+  border: 1px solid var(--rule);
   background: var(--surface);
   padding: var(--space-2) var(--space-4);
 }

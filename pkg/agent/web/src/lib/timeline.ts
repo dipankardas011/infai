@@ -1,6 +1,7 @@
 // Turns the join-stream (one snapshot, then live events) into what is drawn.
 // Untouched items keep their identity so memoized rows skip rendering.
 import { displayUserText } from "./text.ts";
+import { outcome } from "./toolOutput.ts";
 import type {
   Approval,
   Artifact,
@@ -77,6 +78,10 @@ export const emptyTimeline: Timeline = {
 // contracts.AcceptanceScriptPrefix: feedback meant for the model, not the reader.
 const evalFeedbackPrefix = "[acceptance_script failure] ";
 
+// session.continuationContext: what a compacted history starts with, sent in the
+// user's name. The checklist after it is shown from the view.
+const continuation = /^<context-summary>\n([\s\S]*)\n<\/context-summary>/;
+
 export function isRunning(status: SessionStatus): boolean {
   return status === "busy" || status === "waiting_approval" || status === "compacting";
 }
@@ -112,11 +117,11 @@ function finishTool(state: Timeline, callId: string, name: string, status: ToolS
     const item = state.items[i];
     if (item.kind === "tool" && item.callId === callId && !item.status) {
       const items = closeLast(state.items).slice();
-      items[i] = { ...item, status, output };
+      items[i] = { ...item, status: outcome(item.name, status, output), output };
       return { ...state, items };
     }
   }
-  return push(state, { kind: "tool", callId, name, args: "", status, output });
+  return push(state, { kind: "tool", callId, name, args: "", status: outcome(name, status, output), output });
 }
 
 // Only an object that is exactly a checklist counts, as in the TUI.
@@ -155,6 +160,8 @@ function userMessage(
   attached?: ChatImage[],
 ): Timeline {
   if (text.startsWith(evalFeedbackPrefix)) return state;
+  const summary = continuation.exec(text)?.[1];
+  if (summary !== undefined) return notice(state, `Context compacted\n\n${summary}`);
   return push(state, { kind: "user", text: displayUserText(text), images, recall, attached });
 }
 
@@ -210,7 +217,7 @@ export function applyEvent(state: Timeline, event: StreamEvent): Timeline {
       }
     case "hitl_policy_changed":
       if (!content || content === state.policy) return state;
-      return { ...notice(state, `Tool policy: ${content}`), policy: content };
+      return { ...state, policy: content };
     case "approval_requested":
       return { ...state, approval: event.hitl_call ?? null };
     case "approval_resolved":
@@ -326,8 +333,6 @@ export function reduce(state: Timeline, action: Action): Timeline {
     case "unsent":
       return dropPending(state, action.clientMessageId);
     case "policy":
-      // The stream may have announced the same change already.
-      if (action.policy === state.policy) return { ...state, policies: action.policies };
-      return { ...notice(state, `Tool policy: ${action.policy}`), policy: action.policy, policies: action.policies };
+      return { ...state, policy: action.policy, policies: action.policies };
   }
 }

@@ -19,9 +19,7 @@ function Gate({ cx, cy, gate }: { cx: number; cy: number; gate: "pass" | "fail" 
   return (
     <g className={classes(styles.gate, gate === "fail" && styles.fail)}>
       <path d={diamond(cx, cy, 10)} />
-      <text x={cx} y={cy + 4}>
-        {gate === "pass" ? "✓" : "✕"}
-      </text>
+      <path className={styles.sign} d={gate === "pass" ? `M${cx - 4} ${cy}l3 3 5-6` : `M${cx - 3} ${cy - 3}l6 6m0-6l-6 6`} />
     </g>
   );
 }

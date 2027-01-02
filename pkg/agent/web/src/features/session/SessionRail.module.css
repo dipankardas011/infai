@@ -1,7 +1,7 @@
 .section h3 {
   margin: 0 0 var(--space-3);
-  font: 500 var(--fs-ui) / 1.8 var(--mono);
-  letter-spacing: 0.16em;
+  font: 500 var(--text-xs) / 1.8 var(--mono);
+  letter-spacing: var(--track-label);
   text-transform: uppercase;
   color: var(--green);
 }
@@ -9,7 +9,7 @@
 .progress {
   display: block;
   width: 100%;
-  height: 4px;
+  height: 0.25rem;
   border: 0;
   background: var(--rule);
 }
@@ -26,7 +26,7 @@
 
 .agent {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: 1rem minmax(0, 1fr);
   column-gap: var(--space-4);
   align-items: center;
   padding: var(--space-2) 0;
@@ -35,11 +35,13 @@
   overflow-wrap: anywhere;
 }
 
-.agent small {
+.agent > :last-child {
   grid-column: 2;
+  justify-self: start;
+  margin-top: var(--space-1);
 }
 
-.agent:hover span {
+.agent:hover > :nth-child(2) {
   text-decoration: underline;
 }
 
@@ -47,7 +49,7 @@
   display: none;
 }
 
-@media (max-width: 1099px) {
+@media (max-width: 68.6875em) {
   .strip {
     display: flex;
     flex-wrap: wrap;
@@ -58,8 +60,8 @@
     max-height: 22cqh;
     overflow: auto;
     background: var(--paper);
-    border: 1px solid var(--ink);
-    font: var(--fs-ui) / 1.7 var(--mono);
+    border: 1px solid var(--line);
+    font: var(--text-sm) / 1.7 var(--mono);
     overflow-wrap: anywhere;
   }
 

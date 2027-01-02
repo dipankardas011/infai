@@ -1,6 +1,5 @@
-// Text rules shared with the TUI: slash commands, references, and the timeline
-// tree.
-import type { McpPrompt, TimelineEvent } from "./types.ts";
+// Text rules shared with the TUI: slash commands and references.
+import type { McpPrompt } from "./types.ts";
 
 export interface Command {
   name: string;
@@ -16,7 +15,7 @@ export const commands: Command[] = [
   { name: "/model", help: "switch the active model", session: true },
   { name: "/rename", args: "<name>", help: "rename the active session", session: true },
   { name: "/compact", help: "compact conversation context", session: true },
-  { name: "/timeline", help: "branch from an earlier event", session: true },
+  { name: "/timeline", help: "open the line map, to branch from an earlier point", session: true },
   { name: "/report", help: "download the full timeline as an HTML report", session: true },
   { name: "/stats", help: "session stats", session: true },
   { name: "/close", help: "close the session and release its MCP processes", session: true },
@@ -128,86 +127,3 @@ export const oneLine = (text: string, max = 200) => {
 };
 
 export const nilId = "00000000-0000-0000-0000-000000000000";
-
-export interface TreeRow {
-  event: TimelineEvent;
-  depth: number;
-  fork: "" | "branch" | "original";
-  role: string;
-  text: string;
-  head: boolean;
-}
-
-function describe(event: TimelineEvent, toolNames: Map<string, string>): { role: string; text: string }[] {
-  const { record, preview } = event;
-  if (!record) {
-    const badges = [
-      preview?.image_count ? `[${preview.image_count} image(s)]` : "",
-      preview?.artifact_count ? `[${preview.artifact_count} generated]` : "",
-    ];
-    const text = [preview?.text, ...badges].filter(Boolean).join(" ");
-    return [{ role: preview?.role || "assistant", text: text || "content unavailable" }];
-  }
-  const message = record.message;
-  if (!message) {
-    const text = record.compaction ? `context compacted: ${record.compaction.summary}` : record.text;
-    return [{ role: "assistant", text: oneLine(text || event.kind.replaceAll("_", " ")) }];
-  }
-  const content = message.content ?? "";
-  if (message.role === "user") return [{ role: "user", text: oneLine(displayUserText(content)) }];
-  if (message.role === "tool") {
-    if (toolNames.get(message.tool_call_id ?? "") === "task_checklist") return [{ role: "event", text: "task checklist updated" }];
-    return [{ role: "tool result", text: oneLine(content) }];
-  }
-  const rows: { role: string; text: string }[] = [];
-  if (message.reasoning_content) rows.push({ role: "thinking", text: oneLine(message.reasoning_content) });
-  if (content) rows.push({ role: "assistant", text: oneLine(content) });
-  for (const call of message.tool_calls ?? []) {
-    if (call.function.name === "task_checklist") continue;
-    rows.push({ role: "tool call", text: oneLine(`${call.function.name} ${call.function.arguments}`) });
-  }
-  return rows.length ? rows : [{ role: "assistant", text: "empty response" }];
-}
-
-// The branch tree in reading order; a fork indents its children.
-export function timelineRows(events: TimelineEvent[], head: string): TreeRow[] {
-  const children = new Map<string, TimelineEvent[]>();
-  const toolNames = new Map<string, string>();
-  for (const event of events) {
-    const parent = event.parent_id || nilId;
-    const siblings = children.get(parent);
-    if (siblings) siblings.push(event);
-    else children.set(parent, [event]);
-    for (const call of event.record?.message?.tool_calls ?? []) toolNames.set(call.id, call.function.name);
-  }
-  for (const list of children.values()) {
-    list.sort((a, b) => Number(!!b.branch_from) - Number(!!a.branch_from) || a.id.localeCompare(b.id));
-  }
-  const rows: TreeRow[] = [];
-  const seen = new Set<string>();
-  // A stack, not recursion: a long linear session is thousands of events deep.
-  const visit = (roots: TimelineEvent[]) => {
-    const stack = roots.map((event) => ({ event, depth: 0, fork: "" as TreeRow["fork"] })).reverse();
-    while (stack.length) {
-      const { event, depth, fork } = stack.pop()!;
-      if (seen.has(event.id)) continue;
-      seen.add(event.id);
-      const displays = describe(event, toolNames);
-      displays.forEach((d, i) =>
-        rows.push({ ...d, event, depth, fork: i ? "" : fork, head: event.id === head && i === displays.length - 1 }),
-      );
-      const next = children.get(event.id) ?? [];
-      const forked = next.length > 1;
-      for (let i = next.length - 1; i >= 0; i--) {
-        stack.push({
-          event: next[i],
-          depth: depth + (forked ? 1 : 0),
-          fork: forked ? (next[i].branch_from ? "branch" : "original") : "",
-        });
-      }
-    }
-  };
-  visit(children.get(nilId) ?? []);
-  visit(events.filter((e) => !seen.has(e.id)));
-  return rows;
-}

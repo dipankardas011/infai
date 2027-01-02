@@ -8,7 +8,7 @@
 
 .list li {
   padding: var(--space-2) var(--space-4);
-  font: var(--fs-ui) / 1.6 var(--mono);
+  font: var(--text-sm) / 1.6 var(--mono);
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;

@@ -1,11 +1,11 @@
 .dialog {
-  width: min(640px, 94vw);
+  width: min(40rem, 94vw);
   max-height: 84vh;
   margin: 10vh auto auto;
   padding: 0;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
 }
 
 .dialog::backdrop {
@@ -21,13 +21,13 @@
 }
 
 .drawer {
-  width: min(660px, 100vw);
+  width: min(54rem, 100vw);
   max-width: 100vw;
   height: 100dvh;
   max-height: 100dvh;
   margin: 0 0 0 auto;
   border: 0;
-  border-left: 1px solid var(--ink);
+  border-left: 1px solid var(--line);
   background: var(--paper);
   overflow: hidden;
 }
@@ -49,7 +49,7 @@
 
 @keyframes slide {
   from {
-    translate: 40px 0;
+    translate: 2.5rem 0;
     opacity: 0;
   }
 }

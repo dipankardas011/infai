@@ -1,8 +1,10 @@
 import { memo, useState } from "react";
 import { cx } from "../../lib/cx";
 import type { Block } from "../../lib/notebook";
+import { statusLook } from "../../lib/status";
 import type { LearningJob } from "../../lib/types";
 import { Button } from "../../ui/Button";
+import { CopyButton } from "../../ui/CopyButton";
 import { Icon } from "../../ui/Icon";
 import { noticeClass } from "../../ui/Notice";
 import { Artifacts } from "./Attached";
@@ -24,12 +26,21 @@ function Learning({ job }: { job: LearningJob }) {
   );
 }
 
+function Answer({ text, streaming }: { text: string; streaming: boolean }) {
+  return (
+    <div className={cx(styles.answer, streaming && styles.streaming)}>
+      <Markdown text={text} />
+      {!streaming && <CopyButton text={text} what="message" className={styles.copy} />}
+    </div>
+  );
+}
+
 function Reasoning({ text, streaming }: { text: string; streaming: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <aside className={styles.reasoning}>
       <Button variant="plain" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "▾" : "▸"} {streaming ? "thinking…" : "thinking"}
+        <Icon name={open ? "open" : "closed"} /> {streaming ? "thinking…" : "thinking"}
       </Button>
       {!open && streaming && <span className={styles.tail}>{text.slice(-110).replace(/\s+/g, " ")}</span>}
       {open && <div className={styles.thought}>{text}</div>}
@@ -47,7 +58,13 @@ function Notice({ level, text }: { level: "info" | "error"; text: string }) {
   return (
     <details className={className}>
       <summary>{text.slice(0, cut)}</summary>
-      {text.slice(cut).trim()}
+      {divider ? (
+        <div className={styles.answer}>
+          <Markdown text={text.slice(cut).trim()} />
+        </div>
+      ) : (
+        text.slice(cut).trim()
+      )}
     </details>
   );
 }
@@ -58,17 +75,19 @@ export const BlockView = memo(({ block }: { block: Block }) => {
       return (
         <details className={cx(styles.report, block.gate === "fail" && styles.fail)}>
           <summary>
-            <Icon name="sidecar" /> <b>{block.name}</b> reported back · {block.status.replaceAll("_", " ")}
-            {block.gate && <span className={styles.gate}>{block.gate === "pass" ? "✓ check passed" : "✕ check failed"}</span>}
+            <Icon name="sidecar" /> <b>{block.name}</b> reported back · {statusLook(block.status).word.toLowerCase()}
+            {block.gate && (
+              <span className={styles.gate}>
+                <Icon name={block.gate === "pass" ? "check" : "cross"} /> check {block.gate === "pass" ? "passed" : "failed"}
+              </span>
+            )}
           </summary>
           <Markdown text={block.body} />
         </details>
       );
     case "assistant":
       return (
-        <div className={cx(styles.answer, block.open && styles.streaming)}>
-          <Markdown text={block.text} />
-        </div>
+        <Answer text={block.text} streaming={block.open} />
       );
     case "reasoning":
       return <Reasoning text={block.text} streaming={block.open} />;

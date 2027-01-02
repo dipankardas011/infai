@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parsePairs } from "./pairs";
-import { displayUserText, matchCommands, nilId, parseSubmission, timelineRows } from "./text";
-import type { McpPrompt, TimelineEvent } from "./types";
+import { displayUserText, matchCommands, parseSubmission } from "./text";
+import type { McpPrompt } from "./types";
 
 const prompt: McpPrompt = { server: "docs", name: "greet", arguments: [{ name: "who", required: true }, { name: "tone" }] };
 
@@ -33,33 +33,5 @@ describe("composer text", () => {
     expect(parsePairs("A=1\n\nB=x=y")).toEqual({ A: "1", B: "x=y" });
     expect(parsePairs("")).toBeUndefined();
     expect(() => parsePairs("oops")).toThrow("oops");
-  });
-});
-
-describe("timeline tree", () => {
-  const event = (id: string, parent: string, content: string, branch?: string): TimelineEvent => ({
-    id,
-    parent_id: parent,
-    branch_from: branch,
-    kind: "message",
-    record: { message: { role: "user", content } },
-  });
-
-  it("indents forks, lists the branch first and marks the head", () => {
-    const rows = timelineRows(
-      [event("1", nilId, "a"), event("2", "1", "b"), event("3", "1", "c", "1"), event("4", "2", "d")],
-      "3",
-    );
-    expect(rows.map((r) => [r.text, r.depth, r.fork, r.head])).toEqual([
-      ["a", 0, "", false],
-      ["c", 1, "branch", true],
-      ["b", 1, "original", false],
-      ["d", 1, "", false],
-    ]);
-  });
-
-  it("walks a very long session without recursion", () => {
-    const events = Array.from({ length: 30_000 }, (_, i) => event(String(i + 1), i ? String(i) : nilId, "x"));
-    expect(timelineRows(events, "30000")).toHaveLength(30_000);
   });
 });

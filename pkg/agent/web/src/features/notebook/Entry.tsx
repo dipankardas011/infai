@@ -19,7 +19,7 @@ const RowView = memo(
         </div>
       );
     return (
-      <div className={cx(styles.row, row.tools.length > 0 && styles.withTools, row.after.length > 0 && styles.split)}>
+      <div className={cx(styles.row, styles.step, row.tools.length > 0 && styles.withTools, row.after.length > 0 && styles.split)}>
         {blocks(row.before)}
         {row.tools.length > 0 && (
           <div className={styles.margin}>

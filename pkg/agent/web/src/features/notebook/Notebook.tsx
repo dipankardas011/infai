@@ -4,6 +4,7 @@ import { type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useMemo
 import { groupEntries } from "../../lib/notebook";
 import type { Item, Pending } from "../../lib/timeline";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { EntryView, QueuedEntry, Working } from "./Entry";
 import { Outline } from "./Outline";
 import styles from "./Notebook.module.css";
@@ -113,7 +114,7 @@ export function Notebook({
             <div className={styles.dock}>
               {detached && (
                 <Button size="sm" className={styles.jump} onClick={follow}>
-                  ↓ latest
+                  <Icon name="down" /> latest
                 </Button>
               )}
               {dock}

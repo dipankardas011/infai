@@ -3,12 +3,12 @@
   min-width: 0;
   max-width: 100%;
   padding: 0 var(--space-4);
-  font: 400 var(--fs-ui) / 1.5 var(--mono);
+  font: 400 var(--text-sm) / 1.5 var(--mono);
   letter-spacing: 0;
   text-transform: none;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
   cursor: pointer;
 }
 
@@ -50,18 +50,22 @@
   }
 
   .select::picker-icon {
-    content: "▾";
-    color: var(--green);
+    content: "";
+    width: 0.875rem;
+    height: 0.875rem;
+    background: var(--green);
+    mask: var(--mask-chevron) center / contain no-repeat;
+    rotate: 90deg;
   }
 
   .select::picker(select) {
-    max-height: min(40vh, 320px);
+    max-height: min(40vh, 20rem);
     margin-block: var(--space-2);
     padding: var(--space-2) 0;
     overflow-y: auto;
     color: var(--text);
     background: var(--surface);
-    border: 1px solid var(--ink);
+    border: 1px solid var(--line);
     border-radius: 0;
   }
 
@@ -69,15 +73,18 @@
     min-height: 0;
     padding: var(--space-2) var(--space-5);
     gap: var(--space-4);
-    font: var(--fs-ui) / 1.6 var(--mono);
+    font: var(--text-sm) / 1.6 var(--mono);
     text-transform: none;
     letter-spacing: 0;
     cursor: pointer;
   }
 
   .select option::checkmark {
-    content: "✓";
-    color: var(--green);
+    content: "";
+    width: 0.875rem;
+    height: 0.875rem;
+    background: currentcolor;
+    mask: var(--mask-check) center / contain no-repeat;
   }
 
   .select option:checked {

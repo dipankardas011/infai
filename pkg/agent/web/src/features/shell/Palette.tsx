@@ -4,7 +4,7 @@ import { commandEvent, commands, pages } from "../../lib/text";
 import type { SessionSummary } from "../../lib/types";
 import { Picker } from "../../ui/Picker";
 
-// Ctrl/⌘+K: every command, then every session.
+// Ctrl/Cmd+K: every command, then every session.
 export function Palette({ sessions, inSession, onClose }: { sessions: SessionSummary[]; inSession: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   return (

@@ -23,7 +23,7 @@ function Label({ stop }: { stop: Stop }) {
         {stop.title}
         {stop.text && <i> — {oneLine(stop.text, 120)}</i>}
       </span>
-      {stop.gate && <em className={cx(styles.gateTag, stop.gate === "fail" && styles.fail)}>gate {stop.gate === "pass" ? "passed" : "failed"}</em>}
+      {stop.gate && <em className={cx(styles.gateTag, stop.gate === "fail" && styles.fail)}>check {stop.gate === "pass" ? "passed" : "failed"}</em>}
       {here}
     </>
   );

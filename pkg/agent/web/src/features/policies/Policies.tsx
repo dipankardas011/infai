@@ -1,6 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { inSelectList } from "../../lib/keys";
+import type { IconName } from "../../lib/icons";
+import { byDecision, type Decision, policySummary, policyTools } from "../../lib/policy";
 import type { Policies as PolicySet } from "../../lib/types";
 import { confirmDialog } from "../../ui/Ask";
 import { Tag } from "../../ui/Badge";
@@ -12,37 +14,42 @@ import { Notice } from "../../ui/Notice";
 import { Page } from "../../ui/Page";
 import { Select } from "../../ui/Select";
 import { TextInput } from "../../ui/TextInput";
+import { Icon } from "../../ui/Icon";
 import styles from "./Policies.module.css";
 
 // auditor.DefaultHITLPolicyName
 const builtIn = "default";
-// tui.hitlPolicyTools; an unlisted tool keeps the engine's human fallback.
-const tools = [
-  "read",
-  "list",
-  "glob",
-  "grep",
-  "read_skill",
-  "task_checklist",
-  "recall_memories",
-  "inspect_memory",
-  "write",
-  "edit",
-  "bash",
-  "webfetch",
-  "websearch",
-  "git_status",
-  "delegate_sidecar_loop",
-  "delegate_background_sidecar_loop",
-  "browser_clients",
-  "browser_navigate",
-  "browser_read",
-  "browser_act",
-  "browser_scroll",
-  "mcp_*",
-];
 const decisions = ["deny", "human", "allow"];
-const mark: Record<string, string> = { allow: "✓ allow", deny: "✗ deny", human: "i human" };
+const groups: { decision: Decision; title: string; icon: IconName }[] = [
+  { decision: "allow", title: "Runs on its own", icon: "check" },
+  { decision: "human", title: "Asks you first", icon: "person" },
+  { decision: "deny", title: "Blocked", icon: "cross" },
+];
+
+function Rules({ decisions }: { decisions: Record<string, string> }) {
+  const tools = byDecision(decisions);
+  return (
+    <div className={styles.rules}>
+      {groups.map(({ decision, title, icon }) => (
+        <section key={decision} className={styles[decision]}>
+          <h3>
+            <Icon name={icon} /> {title} <span>{tools[decision].length}</span>
+          </h3>
+          {tools[decision].length > 0 ? (
+            <ul>
+              {tools[decision].map((tool) => (
+                <li key={tool}>{tool}</li>
+              ))}
+            </ul>
+          ) : (
+            <small>nothing</small>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 const note = "Existing sessions keep their current policy until switched; new and resumed sessions use the latest definition.";
 
 export function Policies() {
@@ -60,7 +67,7 @@ export function Policies() {
     const data = new FormData(e.currentTarget);
     const name = String(data.get("name")).trim();
     if (policies.some((p) => p.name === name)) return fail(new Error(`HITL policy "${name}" already exists; choose another name`));
-    api.createPolicy({ name, policy: Object.fromEntries(tools.map((t) => [t, String(data.get(t))])) }).then((next) => {
+    api.createPolicy({ name, policy: Object.fromEntries(policyTools.map((t) => [t, String(data.get(t))])) }).then((next) => {
       setSet(next);
       setAdding(false);
       setMessage({ text: `Added ${name}`, error: false });
@@ -88,7 +95,7 @@ export function Policies() {
             <TextInput name="name" required placeholder="letters, digits, _ or -" autoFocus />
           </Field>
           <div className={styles.grid}>
-            {tools.map((tool) => (
+            {policyTools.map((tool) => (
               <Field key={tool} label={tool}>
                 <Select name={tool} defaultValue="human">
                   {decisions.map((d) => (
@@ -126,14 +133,8 @@ export function Policies() {
               </Button>
             )}
           </h2>
-          <dl className={styles.grid}>
-            {[...new Set([...tools, ...Object.keys(p.decisions)])].sort().map((tool) => (
-              <div key={tool} className={styles[p.decisions[tool] || "human"]}>
-                <dt>{tool}</dt>
-                <dd>{mark[p.decisions[tool] || "human"] ?? p.decisions[tool]}</dd>
-              </div>
-            ))}
-          </dl>
+          <p>{policySummary(p.decisions).text}</p>
+          <Rules decisions={p.decisions} />
         </Card>
       ))}
     </Page>

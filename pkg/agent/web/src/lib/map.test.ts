@@ -60,7 +60,7 @@ describe("line map", () => {
       ask("03", "02"),
     ];
     const { stops } = buildMap(view("03", events));
-    expect(stops.map((s) => s.n)).toEqual([1, undefined, 2]);
+    expect(stops.map((s) => s.n)).toEqual([1, undefined, 1]);
     expect(stops.map((s) => s.fromEnd)).toEqual([undefined, undefined, 0]);
   });
 

@@ -75,9 +75,10 @@ describe("home list", () => {
   });
 
   it("words status and age", () => {
-    expect(statusOf(sessions[0]).text).toBe("closed");
-    expect(statusOf(sessions[1]).text).toBe("working");
-    expect(statusOf(sessions[2]).text).toBe("needs you");
+    expect(statusOf(sessions[0])).toBe("closed");
+    expect(statusOf(sessions[1])).toBe("busy");
+    expect(statusOf(session("gone", { status: "tombstone" }))).toBe("closed");
+    expect(statusOf(session("ended", { status: "tombstone", conclusion: { status: "completed" } }))).toBe("completed");
     const from = "2027-01-01T00:00:00Z";
     const after = (minutes: number) => ago(from, Date.parse(from) + minutes * 60_000);
     expect([0, 2, 90, 3 * 1440].map(after)).toEqual(["now", "2m", "1h", "3d"]);

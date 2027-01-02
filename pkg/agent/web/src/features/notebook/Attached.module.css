@@ -4,7 +4,7 @@
 
 .recall {
   margin-top: var(--space-4);
-  font: var(--fs-ui) / 1.7 var(--mono);
+  font: var(--text-sm) / 1.7 var(--mono);
   color: var(--muted);
 }
 

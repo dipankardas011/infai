@@ -1,12 +1,13 @@
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto minmax(0, 20ch) 4ch 34px;
-  grid-template-areas: "mark who status extra model time menu";
+  --indent: 1.75rem;
+  grid-template-columns: 1rem minmax(0, 1fr) 6rem 8.5rem 7.5rem minmax(0, 20ch) 4ch 2.125rem;
+  grid-template-areas: "mark who kind status extra model time menu";
   gap: var(--space-1) var(--space-5);
   align-items: center;
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
-  font: var(--fs-ui) / 1.6 var(--mono);
+  padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-6) + var(--depth) * var(--indent));
+  font: var(--text-sm) / 1.6 var(--mono);
   color: var(--muted);
 }
 
@@ -16,17 +17,24 @@
   color: var(--text);
 }
 
+/* One line for each caller above it, under that caller's mark. */
+.nested::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--space-6) + 0.5rem);
+  width: calc(var(--depth) * var(--indent));
+  background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px var(--indent));
+}
+
 .mark {
   grid-area: mark;
 }
 
 /* A session that is not open is drawn faint. */
-.mark:not(.open, .need) :global(.icon) {
+.mark:not(.open) :global(.icon) {
   color: var(--border-hi);
-}
-
-.mark.need :global(.icon) {
-  color: var(--yellow);
 }
 
 .who {
@@ -43,7 +51,7 @@
 }
 
 .name {
-  font: var(--fs-title) / 1.45 var(--body);
+  font: var(--text-base) / 1.45 var(--mono);
   color: var(--text);
   text-decoration: none;
 }
@@ -55,9 +63,17 @@
   inset: 0;
 }
 
+/* Its parts are columns of the row, until there is no room for columns. */
+.meta {
+  display: contents;
+}
+
+.kind {
+  grid-area: kind;
+}
+
 .status {
   grid-area: status;
-  font-weight: 500;
 }
 
 .extra {
@@ -90,14 +106,6 @@
   z-index: 2;
 }
 
-.need {
-  color: var(--yellow);
-}
-
-.run {
-  color: var(--green);
-}
-
 @media (hover: hover) {
   .row .menu > button {
     opacity: 0;
@@ -110,15 +118,31 @@
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 80em) {
   .row {
-    grid-template-columns: 16px minmax(0, 1fr) auto auto 34px;
-    grid-template-areas:
-      "mark who who who menu"
-      ". status extra time .";
+    grid-template-columns: 1rem minmax(0, 1fr) 6rem 8.5rem 7.5rem 4ch 2.125rem;
+    grid-template-areas: "mark who kind status extra time menu";
   }
 
   .model {
     display: none;
+  }
+}
+
+@media (max-width: 56.25em) {
+  .row {
+    --indent: 1.25rem;
+    grid-template-columns: 1rem minmax(0, 1fr) auto 2.125rem;
+    grid-template-areas:
+      "mark who time menu"
+      ". meta meta meta";
+  }
+
+  .meta {
+    grid-area: meta;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
   }
 }

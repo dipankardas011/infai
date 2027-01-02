@@ -1,7 +1,9 @@
 import { Link, useNavigate } from "react-router";
 import { cx } from "../../lib/cx";
 import type { Stop } from "../../lib/map";
+import { statusLook } from "../../lib/status";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { Actions } from "../../ui/Layout";
 import { kindName } from "./Stations";
 import styles from "./StopDetail.module.css";
@@ -32,7 +34,7 @@ export function StopDetail({
       {!stop.onMain && " · other branch"}
     </span>
     <Button size="sm" onClick={onClose} aria-label="Close details">
-      ✕
+      <Icon name="cross" />
     </Button>
   </header>
   <div className={styles.text} tabIndex={0}>
@@ -44,7 +46,7 @@ export function StopDetail({
     {stop.gateText && <pre>{stop.gateText}</pre>}
     {stop.child && (
       <p>
-        <Link to={`/sessions/${stop.child.id}`}>Open {stop.child.name}</Link> · {stop.child.status.replaceAll("_", " ")}
+        <Link to={`/sessions/${stop.child.id}`}>Open {stop.child.name}</Link> · {statusLook(stop.child.status).word.toLowerCase()}
       </p>
     )}
   </div>

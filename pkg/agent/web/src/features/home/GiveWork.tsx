@@ -6,8 +6,9 @@ import { defaultProject, folderName, isChild, isConcluded, label, nameFrom, newP
 import { nilId, parseSubmission } from "../../lib/text";
 import type { Model, Project, SessionSummary } from "../../lib/types";
 import { Button } from "../../ui/Button";
-import { Chip } from "../../ui/Chip";
-import { cx } from "../../lib/cx";
+import { Field } from "../../ui/Field";
+import { Icon } from "../../ui/Icon";
+import { Menu } from "../../ui/Menu";
 import { Notice } from "../../ui/Notice";
 import { Select } from "../../ui/Select";
 import { TextArea, TextInput } from "../../ui/TextInput";
@@ -72,6 +73,8 @@ export function GiveWork({
   const project = chosenProject || defaultProject(cwd, projects, sessions);
   const newName = projectName ?? folderName(cwd);
 
+  const folders = recentFolders(sessions);
+
   const create = async () => {
     if (!cwd.startsWith("/")) throw new Error("Set the workspace folder to an absolute path.");
     if (!model) throw new Error("No model is selected.");
@@ -121,11 +124,37 @@ export function GiveWork({
         void submit();
       }}
     >
+      <div className={styles.head}>
+        <label className={styles.name}>
+          <span>{into ? "Continues" : "Session name"}</span>
+          {into ? (
+            <b>{targets.find((t) => t.id === into)!.name}</b>
+          ) : (
+            <TextInput
+              bare
+              data-testid="work-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={70}
+              disabled={sending}
+              placeholder={nameFrom(text) || "Taken from your message"}
+            />
+          )}
+        </label>
+        <Select size="sm" data-testid="work-target" aria-label="Send to" value={into} onChange={(e) => setTarget(e.target.value)} disabled={sending}>
+          <option value="">New session</option>
+          {targets.map((t) => (
+            <option key={t.id} value={t.id}>
+              Continue: {t.name}
+            </option>
+          ))}
+        </Select>
+      </div>
       <TextArea
         bare
         data-testid="work-input"
         aria-label="Work"
-        rows={Math.max(2, Math.min(10, text.split("\n").length))}
+        rows={Math.max(3, Math.min(10, text.split("\n").length))}
         placeholder="What work do you want done?"
         value={text}
         readOnly={sending}
@@ -136,39 +165,11 @@ export function GiveWork({
           void submit();
         }}
       />
-      <div className={styles.chips}>
-        <Select data-testid="work-target" aria-label="Send to" value={into} onChange={(e) => setTarget(e.target.value)} disabled={sending}>
-          <option value="">new session</option>
-          {targets.map((t) => (
-            <option key={t.id} value={t.id}>
-              into: {t.name}
-            </option>
-          ))}
-        </Select>
+      <div className={styles.foot}>
         {!into && (
           <>
-            <Chip size="md" className={cx(styles.chip, styles.folder)}>
-              folder
-              <TextInput bare list="recent-folders" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="/absolute/path" />
-            </Chip>
-            <datalist id="recent-folders">
-              {recentFolders(sessions).map((folder) => (
-                <option key={folder} value={folder} />
-              ))}
-            </datalist>
-            <Chip size="md" className={cx(styles.chip, styles.model)}>
-              model
-              <Select bare value={model} onChange={(e) => setModel(e.target.value)}>
-                {models?.map((m) => (
-                  <option key={modelKey(m.provider_name, m.model_name)} value={modelKey(m.provider_name, m.model_name)}>
-                    {m.provider_name}/{m.model_name}
-                  </option>
-                ))}
-              </Select>
-            </Chip>
-            <Chip size="md" className={styles.chip}>
-              project
-              <Select bare value={project} onChange={(e) => setProject(e.target.value)}>
+            <Field label="Project">
+              <Select value={project} onChange={(e) => setProject(e.target.value)}>
                 <option value={newProject}>+ new project</option>
                 {[...projects]
                   .sort((a, b) => a.name.localeCompare(b.name))
@@ -178,21 +179,31 @@ export function GiveWork({
                     </option>
                   ))}
               </Select>
-            </Chip>
+            </Field>
             {project === newProject && (
-              <Chip size="md" className={styles.chip}>
-                project name
-                <TextInput bare value={newName} onChange={(e) => setProjectName(e.target.value)} maxLength={70} />
-              </Chip>
+              <Field label="Project name">
+                <TextInput value={newName} onChange={(e) => setProjectName(e.target.value)} maxLength={70} />
+              </Field>
             )}
-            <Chip size="md" className={styles.chip}>
-              name
-              <TextInput bare value={name} onChange={(e) => setName(e.target.value)} maxLength={70} placeholder="from your message" />
-            </Chip>
+            <Field label="Folder (cwd)">
+              <div className={styles.folder}>
+                <TextInput data-testid="work-folder" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="/absolute/path" title="Type a path, or pick a previous one with the arrow" />
+                {folders.length > 0 && <Menu plain icon="open" label="Previous folders" items={folders.map((folder) => ({ label: folder, run: () => setCwd(folder) }))} />}
+              </div>
+            </Field>
+            <Field label="Model">
+              <Select value={model} onChange={(e) => setModel(e.target.value)}>
+                {models?.map((m) => (
+                  <option key={modelKey(m.provider_name, m.model_name)} value={modelKey(m.provider_name, m.model_name)}>
+                    {m.provider_name}/{m.model_name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           </>
         )}
         <Button type="submit" variant="primary" className={styles.start} disabled={sending || !ready}>
-          {sending ? "Starting…" : "Start ↵"}
+          {sending ? "Starting…" : "Start"} {!sending && <Icon name="enter" />}
         </Button>
       </div>
       {models?.length === 0 && !into && (

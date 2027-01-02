@@ -6,8 +6,8 @@
 
 .field > span {
   display: block;
-  font: 500 var(--fs-ui) / 2 var(--mono);
-  letter-spacing: 0.14em;
+  font: 500 var(--text-xs) / 2 var(--mono);
+  letter-spacing: var(--track-label);
   text-transform: uppercase;
   color: var(--green);
 }

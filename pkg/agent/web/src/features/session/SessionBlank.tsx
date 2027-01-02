@@ -19,7 +19,7 @@ export function SessionBlank({ connection, problem, closed, child }: { connectio
       <h2>A blank page.</h2>
       <p>Say what you want done. The first request becomes §1.</p>
       <p className="dim">
-        <kbd>/</kbd> commands and skills · <kbd>#</kbd> resources · <kbd>Ctrl/⌘+K</kbd> everything else
+        <kbd>/</kbd> commands and skills · <kbd>#</kbd> resources · <kbd>Ctrl/Cmd+K</kbd> everything else
       </p>
     </>
   );

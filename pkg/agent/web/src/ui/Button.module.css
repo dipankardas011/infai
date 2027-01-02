@@ -1,11 +1,15 @@
 .boxed,
 .plain {
   margin: 0;
-  font: 400 var(--fs-ui) / 1.5 var(--mono);
+  font: 400 var(--text-sm) / 1.5 var(--mono);
   letter-spacing: 0;
   text-transform: none;
   color: var(--text);
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
 
 .boxed {
@@ -15,7 +19,7 @@
   justify-content: center;
   gap: var(--space-3);
   max-width: 100%;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
   background: var(--surface);
   white-space: nowrap;
 }
@@ -32,6 +36,10 @@
 
 .boxed:active:not(:disabled) {
   translate: 0 1px;
+}
+
+.boxed:hover:not(:disabled) {
+  border-color: var(--ink);
 }
 
 .default:hover:not(:disabled) {

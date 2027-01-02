@@ -1,5 +1,5 @@
 .notice {
-  font: var(--fs-ui) / 1.7 var(--mono);
+  font: var(--text-sm) / 1.7 var(--mono);
   color: var(--muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

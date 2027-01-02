@@ -4,7 +4,7 @@
 
 .ask h2 {
   margin: 0 0 var(--space-4);
-  font: 500 var(--fs-heading) / 1.25 var(--body);
+  font: 500 var(--text-lg) / 1.25 var(--mono);
 }
 
 .ask p {

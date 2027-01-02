@@ -1,6 +1,5 @@
 import { count } from "../../lib/format";
 import { Picker } from "../../ui/Picker";
-import { Branches } from "./Branches";
 import { PromptForm } from "./PromptForm";
 import { Stats } from "./Stats";
 import type { SessionActions } from "./useSessionActions";
@@ -36,7 +35,6 @@ export function SessionDialogs({
         onClose={close}
       />
     );
-  if (open?.kind === "branches") return <Branches id={id} onPick={actions.branch} onClose={close} />;
   if (open?.kind === "models")
     return (
       <Picker

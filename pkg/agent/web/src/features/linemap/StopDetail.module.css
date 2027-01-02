@@ -1,20 +1,20 @@
 .detail {
   flex: none;
-  width: min(360px, 38vw);
+  width: min(22.5rem, 38vw);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
   min-height: 0;
   padding: var(--space-6) var(--space-7);
   background: var(--surface);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
   animation: rise var(--motion) ease-out;
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    translate: 0 10px;
+    translate: 0 0.625rem;
   }
 }
 
@@ -22,8 +22,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font: 500 var(--fs-ui) / 1.8 var(--mono);
-  letter-spacing: 0.12em;
+  font: 500 var(--text-xs) / 1.8 var(--mono);
+  letter-spacing: var(--track-label);
   text-transform: uppercase;
   color: var(--green);
 }
@@ -52,7 +52,7 @@
   color: var(--red);
 }
 
-@media (max-width: 899px) {
+@media (max-width: 56.1875em) {
   .detail {
     width: auto;
     max-height: 45%;

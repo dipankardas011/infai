@@ -1,12 +1,19 @@
 import { memo, useState } from "react";
 import { cx } from "../../lib/cx";
 import { describeTool, firstLine, summarise, type ToolItem } from "../../lib/notebook";
+import { exitWords, readOutput } from "../../lib/toolOutput";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { ToolMark } from "../../ui/ToolMark";
 import styles from "./ToolFold.module.css";
 
 export const same = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+function why(tool: ToolItem) {
+  const output = readOutput(tool.name, tool.output ?? "");
+  return [tool.status === "denied" ? "denied" : exitWords(output).join(", ") || "failed", firstLine(output.text, 120)].filter(Boolean).join(": ");
+}
 
 function ToolRow({ tool, onOpen }: { tool: ToolItem; onOpen: (id: number) => void }) {
   const line = describeTool(tool.name, tool.args);
@@ -26,7 +33,7 @@ function ToolRow({ tool, onOpen }: { tool: ToolItem; onOpen: (id: number) => voi
         )}
         {failed && (
           <span className={styles.why}>
-            {status}: {firstLine(tool.output ?? "", 120)}
+            {why(tool)}
           </span>
         )}
       </Button>
@@ -44,12 +51,11 @@ export const Fold = memo(
     return (
       <div className={cx(styles.fold, bad && styles.bad)} data-testid="tool-fold">
         <Button variant="plain" className={styles.head} aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className={styles.caret}>{open ? "▾" : "▸"}</span>
-          <span>
-            {s.text}
+          <span className={styles.caret}><Icon name={open ? "open" : "closed"} /></span>
+          <span className={styles.summary}>
+            <span>{s.text}</span>
             {(s.added > 0 || s.removed > 0) && (
               <span className={styles.counts}>
-                {" "}
                 <i className={styles.plus}>+{s.added}</i> <i className={styles.minus}>−{s.removed}</i>
               </span>
             )}

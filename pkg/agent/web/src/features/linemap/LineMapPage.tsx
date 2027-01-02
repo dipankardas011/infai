@@ -165,7 +165,6 @@ export function LineMapPage({
         name={name}
         kind={meta?.agent_kind && meta.agent_kind !== "interactive" ? meta.agent_kind.replaceAll("_", " ") : undefined}
         status={status}
-        word={status === "closed" ? "not open" : status.replaceAll("_", " ")}
         project={projects.find((p) => p.id === meta?.project_id)?.name ?? "—"}
         cwd={meta?.cwd}
       />

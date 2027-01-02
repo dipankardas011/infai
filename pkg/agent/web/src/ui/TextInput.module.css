@@ -1,13 +1,17 @@
 .input {
   margin: 0;
   min-width: 0;
-  font: 400 var(--fs-ui) / 1.5 var(--mono);
+  font: 400 var(--text-sm) / 1.5 var(--mono);
   color: var(--text);
 }
 
 .boxed {
   background: var(--surface);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
+}
+
+.boxed:hover:not(:disabled) {
+  border-color: var(--ink);
 }
 
 .sm {
@@ -31,7 +35,7 @@
   display: block;
   width: 100%;
   padding: var(--space-5) var(--space-6);
-  font-size: var(--fs-input);
+  font-size: var(--text-base);
   line-height: 1.65;
   resize: none;
 }
@@ -42,6 +46,9 @@
 }
 
 .input::placeholder {
+  font-family: var(--italic);
+  font-size-adjust: var(--italic-fit);
+  font-style: italic;
   color: var(--muted);
   opacity: 0.8;
 }

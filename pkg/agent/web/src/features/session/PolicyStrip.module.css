@@ -1,0 +1,74 @@
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 2rem;
+  padding: 0 var(--space-6);
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface-2);
+  font: var(--text-sm) / 1.4 var(--mono);
+  color: var(--text-2);
+}
+
+.strip > :global(.icon) {
+  color: var(--green);
+}
+
+.strip label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: 2rem;
+}
+
+.label {
+  color: var(--muted);
+}
+
+.strip .name {
+  font-weight: 500;
+}
+
+/* It wraps: no rule may be cut off. */
+.summary {
+  min-width: 0;
+  padding-block: var(--space-2);
+}
+
+.strip > a {
+  flex: none;
+  margin-left: auto;
+}
+
+.some > :global(.icon) {
+  color: var(--yellow);
+}
+
+/* Nothing stands between the agent and the machine. */
+.free {
+  background: var(--attention);
+}
+
+.free > :global(.icon),
+.free .summary {
+  color: var(--yellow);
+}
+
+.free .summary {
+  font-weight: 500;
+}
+
+@media (max-width: 43.6875em) {
+  .strip {
+    flex-wrap: wrap;
+    padding-block: var(--space-2);
+    row-gap: 0;
+  }
+
+  .summary {
+    order: 1;
+    flex-basis: 100%;
+    padding-top: 0;
+  }
+}

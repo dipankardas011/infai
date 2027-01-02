@@ -59,11 +59,26 @@ src/
   for layout; a new look is a new variant in `ui/`.
 - A control with a border on all four sides has a 1px border and is 28px (`sm`)
   or 36px (`md`) tall. `variant="plain"` has neither border nor fixed height.
+- Sizes are in rem and breakpoints in em, so the page follows the browser's font
+  size and grows on a large window (`html` in `base.css`). Only hairlines and the
+  paper grid are in px. The heights above are at a 16px base.
+- A session's state is always `ui/Status`; its words are in `lib/status.ts`.
+- Two strengths of line: `--line` around a box or control, `--rule` between its
+  parts. An accent down the left side is 2px.
+- A label in capitals is `--text-xs` with `--track-label`; nothing else is
+  letter-spaced. Load a font weight before using it: the browser fakes none.
 - Boxes are square: the only `border-radius` is `0`. No shadows, no
   `!important`. Focus is shown by an outline.
-- Geist Mono for what the user types, labels and code; Newsreader for agent
-  prose and names; Bitcount only for the logo and large page titles.
-- Agents and tools are marked with `ui/Icon` (paths in `lib/iconPaths.ts`).
+- Newsreader only for text an agent wrote (messages and their headings, sidecar
+  reports, compaction summaries). Victor Mono, always italic, for emphasis in it
+  and for the quieter voice: quotes, thinking, placeholders, page intros, empty
+  lists; never for a control, a name or a status. Bitcount only for the logo and
+  large page titles. Geist Mono for everything else.
+- A font size is one of `--text-xs` to `--text-2xl` or `--text-page`. To change
+  a size, change the token; `styles/type.test.js` refuses a literal.
+- Every symbol is a `ui/Icon` (Lucide, drawn with square ends), or a mask from
+  `tokens.css` in a pseudo-element. Never type one as text: the fonts lack most
+  of them, so each system would draw its own.
 - The word is "thinking", not "reasoning".
 - `.tsx` and `.css` files stay within 300 lines, `.ts` files within 400.
 
@@ -85,7 +100,10 @@ src/
 | Tab | from the message box, go to a pending approval or question |
 | y / n / r / h | approve / deny / deny with reason / hold; ignored while a text field has focus |
 
-`/help` in the UI lists the rest. [PARITY.md](PARITY.md) compares it with the TUI.
+`/help` in the UI lists the rest.
+
+Two things the TUI does are missing, as the server has no route for them: the `@`
+file picker, and the check of the browser extension's folder.
 
 ## Access
 

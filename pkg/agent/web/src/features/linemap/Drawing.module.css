@@ -31,7 +31,7 @@
 }
 
 .zone {
-  stroke: var(--edge);
+  stroke: var(--line);
   stroke-width: 1.5;
   stroke-dasharray: 3 6;
 }
@@ -51,18 +51,13 @@
   stroke-width: 2.5;
 }
 
-.gate text {
-  font: 700 var(--fs-ui) var(--mono);
-  text-anchor: middle;
-  fill: var(--green);
+.gate .sign {
+  fill: none;
+  stroke-width: 2;
 }
 
 .gate.fail path {
   stroke: var(--red);
-}
-
-.gate.fail text {
-  fill: var(--red);
 }
 
 .here {

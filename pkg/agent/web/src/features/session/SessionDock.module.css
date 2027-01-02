@@ -2,13 +2,17 @@
   flex: none;
   padding: var(--space-3) var(--space-5);
   background: var(--paper);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
   max-height: 20cqh;
   overflow: auto;
 }
 
 .notice.error {
   border-color: var(--red);
+}
+
+.error > summary::before {
+  background: currentcolor;
 }
 
 .line {
@@ -30,7 +34,7 @@
 }
 
 .hints {
-  font: var(--fs-ui) / 1.6 var(--mono);
+  font: var(--text-sm) / 1.6 var(--mono);
   color: var(--text-2);
   text-align: center;
 }

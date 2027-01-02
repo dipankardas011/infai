@@ -20,8 +20,9 @@
   --ink: #18231c;
 
   --paper: color-mix(in srgb, var(--surface) 55%, #fff);
+  /* The two strengths of line: around a box or control, and between its parts. */
+  --line: color-mix(in srgb, var(--ink) 54%, transparent);
   --rule: color-mix(in srgb, var(--ink) 16%, transparent);
-  --edge: color-mix(in srgb, var(--ink) 48%, transparent);
   --hover: color-mix(in srgb, var(--hl) 45%, transparent);
   --on-red: #fff;
   --attention: #fdf3d6;
@@ -54,34 +55,45 @@
 
   /* The logo and large page titles only. */
   --display: "Bitcount Grid Single", "Geist Mono", monospace;
-  /* Agent prose and names. */
-  --body: "Newsreader", Georgia, serif;
-  /* What the user types, labels, code. */
+  /* Only what an agent wrote: messages, thinking, sidecar reports, compaction summaries. */
+  --serif: "Newsreader", Georgia, serif;
+  /* Italics, and the quieter voice: quotes, thinking, hints, intros, empty lists. */
+  --italic: "Victor Mono", "Geist Mono", monospace;
+  /* For font-size-adjust. Above the x-height of Newsreader (0.45), as its strokes
+     are thinner and look small beside it. */
+  --italic-fit: 0.52;
+  /* Everything else. */
   --mono: "Geist Mono", ui-monospace, Menlo, monospace;
 
-  --fs-ui: 12.5px;
-  --fs-input: 14.5px;
-  --fs-prose-sm: 16px;
-  --fs-prose: 17px;
-  --fs-title: 19px;
-  --fs-heading: 22px;
-  --fs-heading-lg: 26px;
-  --fs-page: clamp(1.8rem, 3vw, 2.5rem);
-  --fs-logo: 1.6rem;
+  /* Shapes for pseudo-elements, which cannot hold an Icon. Drawn as masks. */
+  --mask-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  --mask-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='square'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
 
-  --space-1: 2px;
-  --space-2: 4px;
-  --space-3: 6px;
-  --space-4: 8px;
-  --space-5: 12px;
-  --space-6: 16px;
-  --space-7: 20px;
-  --space-8: 24px;
-  --space-9: 32px;
-  --space-10: 48px;
+  /* The only font sizes. styles/type.test.js refuses any other. */
+  --text-xs: 0.6875rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.625rem;
+  --text-page: clamp(1.8rem, 3vw, 2.5rem);
+  /* For small capitals in --text-xs. */
+  --track-label: 0.08em;
 
-  --control-sm: 28px;
-  --control-md: 36px;
+  --space-1: 0.125rem;
+  --space-2: 0.25rem;
+  --space-3: 0.375rem;
+  --space-4: 0.5rem;
+  --space-5: 0.75rem;
+  --space-6: 1rem;
+  --space-7: 1.25rem;
+  --space-8: 1.5rem;
+  --space-9: 2rem;
+  --space-10: 3rem;
+
+  --control-sm: 1.75rem;
+  --control-md: 2.25rem;
 
   --motion-fast: 0.16s;
   --motion: 0.3s;

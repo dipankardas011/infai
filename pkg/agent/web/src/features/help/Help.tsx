@@ -5,7 +5,7 @@ import styles from "./Help.module.css";
 
 const keys: [string, string][] = [
   ["Enter / Shift+Enter", "send / new line"],
-  ["Ctrl/⌘+K", "commands and sessions"],
+  ["Ctrl/Cmd+K", "commands and sessions"],
   ["Alt+N / Alt+O", "home: give work / search sessions"],
   ["/", "on the home page, search sessions"],
   ["↑ ↓ or j k, Enter", "on the home page, move between sessions and open one"],

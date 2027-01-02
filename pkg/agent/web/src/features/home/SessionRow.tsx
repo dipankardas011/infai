@@ -1,18 +1,13 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router";
 import { cx } from "../../lib/cx";
 import { ago, label, statusOf } from "../../lib/home";
-import { agentIcon } from "../../lib/icons";
+import { agentIcon, kindName } from "../../lib/icons";
 import type { SessionSummary } from "../../lib/types";
 import { Icon } from "../../ui/Icon";
 import { Menu, type MenuItem } from "../../ui/Menu";
+import { Status } from "../../ui/Status";
 import styles from "./SessionRow.module.css";
-
-// Only a status that asks something of the reader is spelled out.
-export const telling = (s: SessionSummary) => {
-  const status = statusOf(s);
-  return status.tone ? status.text : "";
-};
 
 export function SessionRow({
   session: s,
@@ -22,21 +17,20 @@ export function SessionRow({
   children,
 }: {
   session: SessionSummary;
+  // How many callers it is under.
   depth: number;
   // The group's common folder, not repeated on its rows.
   usual: string;
   actions: MenuItem[];
   children?: ReactNode;
 }) {
-  const status = statusOf(s);
   return (
-    <div className={styles.row} data-testid="session-row" data-session-id={s.id}>
-      <span className={cx(styles.mark, styles[status.tone], s.active && styles.open)}>
+    <div className={cx(styles.row, depth > 0 && styles.nested)} style={{ "--depth": depth } as CSSProperties} data-testid="session-row" data-session-id={s.id}>
+      <span className={cx(styles.mark, s.active && styles.open)}>
         <Icon name={agentIcon(s.agent_kind)} />
       </span>
-      <span className={styles.who} style={depth ? { paddingLeft: `${depth}rem` } : undefined}>
+      <span className={styles.who}>
         <Link className={styles.name} to={`/sessions/${s.id}`} data-session-link>
-          {depth > 0 && "└ "}
           {label(s)}
         </Link>
         {s.cwd && s.cwd !== usual && (
@@ -45,8 +39,13 @@ export function SessionRow({
           </span>
         )}
       </span>
-      <span className={cx(styles.status, styles[status.tone])}>{telling(s)}</span>
-      <span className={styles.extra}>{children}</span>
+      <span className={styles.meta}>
+        <span className={styles.kind}>{kindName(s.agent_kind)}</span>
+        <span className={styles.status}>
+          <Status status={statusOf(s)} />
+        </span>
+        <span className={styles.extra}>{children}</span>
+      </span>
       <span className={styles.model} title={`${s.provider}/${s.model}`}>
         {s.model}
       </span>

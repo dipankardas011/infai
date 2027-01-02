@@ -1,11 +1,11 @@
 /* An outline, a sheet of paper and margin notes, on the graph-paper desk. */
 .body {
-  --outline-w: 220px;
-  --page-w: 780px;
+  --outline-w: 13.75rem;
+  --page-w: 48.75rem;
   --margin-w: 0px;
   --gap: 0px;
   --col-gap: var(--space-8);
-  --gutter: 84px;
+  --gutter: 5.25rem;
   --pad: var(--space-10);
   flex: 1;
   min-height: 0;
@@ -14,10 +14,10 @@
   container-type: size;
 }
 
-@media (min-width: 1300px) {
+@media (min-width: 81.25em) {
   .body {
-    --outline-w: clamp(236px, 16vw, 260px);
-    --margin-w: clamp(280px, 21vw, 330px);
+    --outline-w: clamp(14.75rem, 16vw, 18rem);
+    --margin-w: clamp(17.5rem, 21vw, 20.625rem);
     --gap: var(--space-9);
     --col-gap: var(--space-9);
   }
@@ -64,13 +64,13 @@
   /* A ruled notebook's margin line, in the desk's green. */
   background:
     linear-gradient(color-mix(in srgb, var(--green) 30%, transparent), color-mix(in srgb, var(--green) 30%, transparent))
-      calc(var(--gutter) - 14px) 0 / 1px 100% no-repeat,
+      calc(var(--gutter) - 0.875rem) 0 / 1px 100% no-repeat,
     var(--paper);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
 }
 
 .blank {
-  padding: 14cqh var(--pad) 60px var(--gutter);
+  padding: 14cqh var(--pad) 3.75rem var(--gutter);
   margin-right: calc(var(--margin-w) + var(--gap));
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -78,7 +78,7 @@
 
 .blank h2 {
   margin: 0 0 var(--space-4);
-  font: 500 var(--fs-page) / 1.15 var(--body);
+  font: 500 var(--text-page) / 1.15 var(--mono);
   color: var(--text);
 }
 
@@ -116,13 +116,13 @@
   z-index: 6;
 }
 
-@media (max-width: 1099px) {
+@media (max-width: 68.6875em) {
   .grid {
     grid-template-columns: minmax(0, var(--page-w));
   }
 }
 
-@media (max-width: 699px) {
+@media (max-width: 43.6875em) {
   .body {
     --gutter: var(--space-7);
     --pad: var(--space-7);

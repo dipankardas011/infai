@@ -1,7 +1,5 @@
 import type { TokenUsage } from "./types.ts";
 
-export const taskMark = { pending: "○", in_progress: "◐", completed: "✓" };
-
 export const contextTokens = (u: TokenUsage | null) =>
   u ? u.context_tokens || u.total_tokens || u.prompt_tokens + u.completion_tokens : 0;
 
@@ -9,8 +7,8 @@ export const count = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100_
 
 const maxShown = 20_000;
 
-export function clip(text: string) {
-  return text.length > maxShown ? `${text.slice(0, maxShown)}\n… ${text.length - maxShown} more characters` : text;
+export function clip(text: string, max = maxShown) {
+  return text.length > max ? `${text.slice(0, max)}\n… ${text.length - max} more characters` : text;
 }
 
 export function prettyJSON(text: string) {

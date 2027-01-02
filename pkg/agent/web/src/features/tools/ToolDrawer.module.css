@@ -1,63 +1,89 @@
 .head {
-  padding: var(--space-6) var(--space-7) var(--space-5);
-  border-bottom: 1px solid var(--rule);
-}
-
-.title {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
-  font: var(--fs-ui) var(--mono);
+  padding: var(--space-5) var(--space-7);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font: var(--text-sm) / 1.4 var(--mono);
 }
 
-.grow {
-  flex: 1;
-}
-
-.failed {
-  color: var(--red);
-}
-
-.target {
-  margin-top: var(--space-4);
-  font: var(--fs-title) / 1.4 var(--body);
+.head h2 {
+  min-width: 0;
+  margin: 0;
   overflow-wrap: anywhere;
-  max-height: 5.6em;
-  overflow: auto;
+  font: 500 var(--text-base) / 1.3 var(--mono);
+}
+
+.head nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.head nav button,
+.head > button {
+  width: var(--control-sm);
+  padding: 0;
 }
 
 .scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-3) var(--space-7) var(--space-9);
-  font: var(--fs-ui) / 1.7 var(--mono);
+  padding: var(--space-6) var(--space-7) var(--space-9);
+  font: var(--text-sm) / 1.7 var(--mono);
   overflow-wrap: anywhere;
 }
 
-.scroll section {
-  margin-top: var(--space-6);
+.scroll section + section {
+  margin-top: var(--space-8);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--rule);
 }
 
-.label {
+.scroll header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: var(--space-4);
+  min-height: var(--control-sm);
+  margin-bottom: var(--space-4);
+  color: var(--muted);
 }
 
-.label h3 {
-  margin: 0 0 var(--space-3);
-  font: 500 var(--fs-ui) / 1.8 var(--mono);
-  letter-spacing: 0.16em;
+.scroll h3 {
+  flex: 1;
+  margin: 0;
+  font: 500 var(--text-xs) / 1.6 var(--mono);
+  letter-spacing: var(--track-label);
   text-transform: uppercase;
   color: var(--green);
 }
 
-.scroll pre {
-  max-height: 46vh;
+.scroll p {
+  margin: 0;
+  color: var(--muted);
 }
 
-.scroll pre.failedOutput {
-  border-left: 4px solid var(--red);
+/* The drawer has the only scrollbar. */
+.scroll pre {
+  max-height: none;
+  margin: var(--space-3) 0 0;
+}
+
+/* On paper, so that it is not taken for the command above it. */
+.output {
+  padding: var(--space-5);
+  white-space: pre-wrap;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--green);
+}
+
+.output.failed {
+  border-left-color: var(--red);
 }

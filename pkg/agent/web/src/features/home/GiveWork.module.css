@@ -1,84 +1,126 @@
+/* Three layers: what it is called, the work, and where it runs. */
 .give {
-  background: var(--surface);
-  border: 1px solid var(--ink);
-  padding: var(--space-6);
+  background: var(--paper);
+  border: 1px solid var(--line);
 }
 
 .give:focus-within {
   outline: 2px solid var(--green);
 }
 
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--rule);
+}
+
+.head > select {
+  flex: 0 1 auto;
+  max-width: 40%;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+.name > span {
+  display: block;
+  font: 500 var(--text-xs) / 1.6 var(--mono);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--green);
+}
+
+.name > input,
+.name > b {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  outline: none;
+  font: 500 var(--text-base) / 1.5 var(--mono);
+}
+
 .give textarea {
-  padding: var(--space-2) var(--space-1) var(--space-6);
+  padding: var(--space-5) var(--space-6);
   outline: none;
 }
 
-.chips {
+.foot {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4);
-  padding-top: var(--space-5);
-  border-top: 1px dashed var(--border-hi);
+  align-items: flex-end;
+  gap: var(--space-5) var(--space-6);
+  padding: var(--space-4) var(--space-6) var(--space-6);
+  border-top: 1px solid var(--rule);
+  background: var(--surface);
 }
 
-.chip input {
-  width: 15ch;
+/* A path and a model are long; a project is not. */
+.foot > label {
+  flex: 1.5 1 15rem;
+  min-width: 0;
+  margin: 0;
 }
 
-.folder input {
-  width: 24ch;
+.foot > label:first-child {
+  flex: 1 1 10rem;
+}
+
+/* A text box with a button of its own at the end, so that it is not taken for a
+   plain list like those beside it. */
+.folder {
+  position: relative;
+}
+
+.folder > input {
+  width: 100%;
+  padding: 0 calc(var(--control-md) + var(--space-4)) 0 var(--space-4);
+}
+
+.folder > span {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.folder > span > button[aria-haspopup] {
+  width: var(--control-md);
+  height: var(--control-md);
+  border: 1px solid var(--line);
+  color: var(--green);
 }
 
 .start {
+  min-width: 7rem;
   margin-left: auto;
 }
 
-.give > div:not(.chips) {
-  margin-top: var(--space-4);
+.give > :global([role="alert"]),
+.give > .foot ~ div {
+  padding: 0 var(--space-6) var(--space-5);
 }
 
-/* One row where there is room: the fields give way, the button does not. */
-@media (min-width: 1100px) {
-  .chips {
-    flex-wrap: nowrap;
+@media (max-width: 40em) {
+  .head {
+    flex-wrap: wrap;
   }
 
-  .chips > select {
-    flex: 0 1 17ch;
+  .head > .name {
+    flex-basis: 100%;
   }
 
-  .chip {
-    flex: 1 1 0;
+  .head > select {
+    max-width: 100%;
   }
 
-  .folder {
-    flex-grow: 1.7;
-  }
-
-  /* The model's name is the longest choice. */
-  .model {
-    flex-grow: 1.9;
-  }
-
-  .chip input,
-  .chip select {
-    flex: 1;
-    width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-
-@media (max-width: 640px) {
-  .chip,
-  .chips > select {
-    flex: 1 1 100%;
-  }
-
-  .chip input,
-  .folder input,
-  .chip select {
-    flex: 1;
-    width: auto;
+  .start {
+    width: 100%;
   }
 }

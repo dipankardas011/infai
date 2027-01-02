@@ -1,21 +1,21 @@
 .fold {
   position: relative;
-  font: var(--fs-ui) / 1.65 var(--mono);
+  font: var(--text-sm) / 1.65 var(--mono);
   color: var(--muted);
-  border-left: 2px solid var(--border-hi);
+  border-left: 2px solid var(--rule);
   padding-left: var(--space-4);
 }
 
 /* The stroke that ties a note to the sheet. */
-@media (min-width: 1300px) {
+@media (min-width: 81.25em) {
   .fold::before {
     content: "";
     position: absolute;
     right: 100%;
-    top: 12px;
+    top: 0.75rem;
     width: var(--gap);
     margin-right: 2px;
-    border-top: 1px solid var(--edge);
+    border-top: 1px solid var(--line);
   }
 }
 
@@ -30,6 +30,12 @@
   padding: var(--space-1) var(--space-2);
   text-align: left;
   color: var(--text-2);
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
 }
 
 .caret {
@@ -56,7 +62,7 @@
 
 .fold .line {
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
   column-gap: var(--space-3);
   width: 100%;
   padding: var(--space-1) var(--space-2);

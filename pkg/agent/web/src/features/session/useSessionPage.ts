@@ -9,7 +9,6 @@ import { useSession } from "./useSession";
 
 export type Open =
   | { kind: "stats" }
-  | { kind: "branches" }
   | { kind: "models"; models: Model[] }
   | { kind: "prompt"; prompt: McpPrompt; preset: Record<string, string> };
 

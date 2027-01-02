@@ -22,6 +22,7 @@ const drafts = new Map<string, { text: string; images: Attachment[] }>();
 export function Composer({
   draftKey,
   handle,
+  head,
   chips,
   disabled,
   placeholder,
@@ -36,6 +37,8 @@ export function Composer({
 }: {
   draftKey: string;
   handle: Ref<ComposerHandle>;
+  // Over the text, and under it.
+  head: ReactNode;
   chips: ReactNode;
   disabled: boolean;
   placeholder: string;
@@ -133,6 +136,7 @@ export function Composer({
         </Thumbs>
       )}
       <div className={styles.card}>
+        {head}
         <TextArea
           bare
           ref={input}

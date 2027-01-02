@@ -5,6 +5,7 @@ import type { Project, SessionSummary } from "../../lib/types";
 import { Composer } from "../composer/Composer";
 import { Notebook } from "../notebook/Notebook";
 import { ToolDrawer } from "../tools/ToolDrawer";
+import { PolicyStrip } from "./PolicyStrip";
 import { SessionBar } from "./SessionBar";
 import { SessionBlank } from "./SessionBlank";
 import { SessionChips } from "./SessionChips";
@@ -55,14 +56,12 @@ export function Session({
         name={meta?.name || id.slice(-8)}
         kind={child ? meta?.agent_kind?.replaceAll("_", " ") : undefined}
         status={live ? status : connection}
-        word={live ? status.replaceAll("_", " ") : connection}
         parent={parentId ? { id: parentId, name: page.parentName || "caller" } : undefined}
         project={projectName(meta?.project_id)}
         cwd={meta?.cwd}
         onStop={running && !child ? actions.cancel : undefined}
         items={[
           { label: "Stats", hint: "Alt+S", run: () => setOpen({ kind: "stats" }), disabled: !!closed },
-          { label: "Timeline", hint: "/timeline", run: () => setOpen({ kind: "branches" }), disabled: !!closed },
           { label: "Compact", hint: "/compact", run: actions.compact, disabled: !live || child },
           { label: "Report", hint: "/report", run: actions.report, disabled: !!closed },
           { label: "Rename", hint: "/rename", run: () => void actions.rename(""), disabled: !!closed },
@@ -83,6 +82,7 @@ export function Session({
               <Composer
                 draftKey={id}
                 handle={composer}
+                head={<PolicyStrip page={page} actions={actions} />}
                 chips={<SessionChips page={page} actions={actions} used={contextTokens(timeline.usage)} contextWindow={contextWindow} />}
                 disabled={!live || page.concluded || child}
                 placeholder={

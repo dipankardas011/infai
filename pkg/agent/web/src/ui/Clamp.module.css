@@ -1,0 +1,12 @@
+.box {
+  overflow: hidden;
+}
+
+.cut {
+  mask-image: linear-gradient(var(--ink) calc(100% - 3rem), transparent);
+}
+
+.more {
+  width: 100%;
+  margin-top: var(--space-3);
+}

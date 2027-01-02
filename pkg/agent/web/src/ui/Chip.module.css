@@ -6,9 +6,9 @@
   max-width: 100%;
   margin: 0;
   padding-left: var(--space-4);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
   background: var(--surface);
-  font: var(--fs-ui) var(--mono);
+  font: var(--text-sm) var(--mono);
   color: var(--text-2);
   white-space: nowrap;
 }

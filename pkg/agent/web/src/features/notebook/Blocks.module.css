@@ -1,7 +1,24 @@
 .answer {
-  font-size: var(--fs-prose);
+  position: relative;
+  font-family: var(--serif);
+  font-size: var(--text-md);
   line-height: 1.68;
   overflow-wrap: anywhere;
+}
+
+/* In the sheet's right margin, beside the first line. */
+.answer .copy {
+  position: absolute;
+  top: 0;
+  right: -2.375rem;
+}
+
+/* No margin to stand in: under the text. */
+@media (max-width: 43.6875em) {
+  .answer .copy {
+    position: static;
+    margin-left: calc(-1 * var(--space-3));
+  }
 }
 
 .answer p,
@@ -20,23 +37,27 @@
 .answer h3,
 .answer h4 {
   margin: 1.4em 0 0.5em;
-  font-family: var(--body);
+  font-family: var(--serif);
   font-weight: 500;
   line-height: 1.25;
   text-wrap: balance;
 }
 
+.answer strong {
+  font-weight: 600;
+}
+
 .answer h1 {
-  font-size: var(--fs-heading-lg);
+  font-size: var(--text-2xl);
 }
 
 .answer h2 {
-  font-size: var(--fs-heading);
+  font-size: var(--text-xl);
 }
 
 .answer h3,
 .answer h4 {
-  font-size: var(--fs-title);
+  font-size: var(--text-lg);
 }
 
 .answer ul,
@@ -55,7 +76,7 @@
 .answer blockquote {
   margin-left: 0;
   padding-left: var(--space-6);
-  border-left: 3px solid var(--hl);
+  border-left: 2px solid var(--hl);
   color: var(--text-2);
 }
 
@@ -66,17 +87,17 @@
 
 .answer :not(pre) > code {
   background: color-mix(in srgb, var(--surface-2) 70%, transparent);
-  font-size: 0.78em;
+  font-size: var(--text-sm);
 }
 
 .answer table {
   width: max-content;
   max-width: 100%;
   margin: 0 0 1em;
-  font-size: var(--fs-prose-sm);
+  font-size: var(--text-base);
   overflow-wrap: normal;
-  border-top: 1px solid var(--ink);
-  border-bottom: 1px solid var(--ink);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .answer th,
@@ -89,8 +110,8 @@
 }
 
 .answer th {
-  font: 500 var(--fs-ui) / 1.8 var(--mono);
-  letter-spacing: 0.1em;
+  font: 500 var(--text-xs) / 1.8 var(--mono);
+  letter-spacing: var(--track-label);
   text-transform: uppercase;
   color: var(--green);
 }
@@ -113,7 +134,7 @@
 }
 
 .reasoning {
-  font: var(--fs-ui) / 1.7 var(--mono);
+  font: var(--text-sm) / 1.7 var(--mono);
   color: var(--muted);
 }
 
@@ -127,14 +148,18 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: var(--fs-prose-sm) / 1.6 var(--body);
+  font: var(--text-md) / 1.6 var(--italic);
+  font-size-adjust: var(--italic-fit);
+  font-style: italic;
 }
 
 .thought {
   margin-top: var(--space-3);
   padding-left: var(--space-6);
   border-left: 2px solid var(--rule);
-  font: var(--fs-prose-sm) / 1.6 var(--body);
+  font: var(--text-md) / 1.6 var(--italic);
+  font-size-adjust: var(--italic-fit);
+  font-style: italic;
   color: var(--text-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -143,14 +168,20 @@
 }
 
 .divider {
-  border-top: 1px dashed var(--edge);
+  border-top: 1px dashed var(--line);
   padding-top: var(--space-4);
+}
+
+.divider > .answer {
+  margin-top: var(--space-5);
+  font: var(--text-md) / 1.6 var(--serif);
+  white-space: normal;
 }
 
 .learning {
   padding: var(--space-4) var(--space-6);
-  border: 1px dashed var(--edge);
-  font: var(--fs-ui) / 1.7 var(--mono);
+  border: 1px dashed var(--line);
+  font: var(--text-sm) / 1.7 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -158,10 +189,10 @@
 .report {
   margin: var(--space-6) 0;
   padding: var(--space-4) var(--space-6);
-  border: 1px solid var(--ink);
-  border-left: 4px solid var(--green);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--green);
   background: var(--surface);
-  font: var(--fs-ui) / 1.7 var(--mono);
+  font: var(--text-sm) / 1.7 var(--mono);
 }
 
 .report.fail {
@@ -178,7 +209,12 @@
 }
 
 .report > div {
-  font: var(--fs-prose-sm) / 1.6 var(--body);
+  font: var(--text-md) / 1.6 var(--serif);
+}
+
+/* The global h1 is a page title, in Bitcount. */
+.report h1 {
+  font-family: var(--serif);
 }
 
 @media (prefers-reduced-motion: reduce) {

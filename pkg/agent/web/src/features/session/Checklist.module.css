@@ -3,13 +3,19 @@
   margin: var(--space-4) 0 0;
   padding-left: 0;
   overflow-wrap: anywhere;
-  font: var(--fs-ui) / 1.7 var(--mono);
+  font: var(--text-sm) / 1.7 var(--mono);
 }
 
 .tasks li {
-  padding-left: var(--space-7);
-  text-indent: calc(-1 * var(--space-7));
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  column-gap: var(--space-4);
   margin-bottom: var(--space-2);
+}
+
+/* On the first line of a title that wraps. */
+.tasks :global(.icon) {
+  margin-top: 0.1875rem;
 }
 
 .tasks small {

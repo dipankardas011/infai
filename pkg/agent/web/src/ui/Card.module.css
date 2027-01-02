@@ -1,7 +1,7 @@
 .card {
   padding: var(--space-6) var(--space-7);
   background: var(--surface);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
 }
 
 .prompt {
@@ -13,8 +13,8 @@
   display: table;
   margin-bottom: var(--space-4);
   padding: 0 var(--space-3);
-  font: 500 var(--fs-ui) / 1.8 var(--mono);
-  letter-spacing: 0.16em;
+  font: 500 var(--text-xs) / 1.8 var(--mono);
+  letter-spacing: var(--track-label);
   text-transform: uppercase;
   color: var(--hl-ink);
   background: var(--hl);

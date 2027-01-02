@@ -9,7 +9,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  font: var(--fs-ui) / 1.6 var(--mono);
+  font: var(--text-sm) / 1.6 var(--mono);
 }
 
 .outline ol {
@@ -44,10 +44,10 @@
 .outline ol button[aria-current] {
   border-left-color: var(--green);
   color: var(--text);
-  background: linear-gradient(transparent 58%, color-mix(in srgb, var(--hl) 60%, transparent) 58% 88%, transparent 88%);
+  background: var(--surface-2);
 }
 
-@media (max-width: 1099px) {
+@media (max-width: 68.6875em) {
   .outline {
     display: none;
   }

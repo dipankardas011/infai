@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { cx } from "../lib/cx";
+import type { IconName } from "../lib/icons";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 import styles from "./Menu.module.css";
 
 export interface MenuItem {
@@ -11,11 +13,12 @@ export interface MenuItem {
   danger?: boolean;
 }
 
-// The "⋯" button and its list of actions.
+// A button and the list of actions it opens.
 export function Menu({
   label,
   items,
   plain,
+  icon = "more",
   testid,
   className,
 }: {
@@ -23,6 +26,7 @@ export function Menu({
   items: MenuItem[];
   // The trigger has no box: rows of a list.
   plain?: boolean;
+  icon?: IconName;
   testid?: string;
   className?: string;
 }) {
@@ -83,7 +87,7 @@ export function Menu({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        ⋯
+        <Icon name={icon} />
       </Button>
       {open && (
         <span className={styles.list} role="menu">

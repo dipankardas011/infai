@@ -15,12 +15,8 @@ export function isConcluded(s: SessionSummary) {
 
 const isWorking = (s: SessionSummary) => s.status === "busy" || s.status === "compacting";
 
-export function statusOf(s: SessionSummary): { mark: string; text: string; tone: string } {
-  if (s.status === "waiting_approval") return { mark: "◆", text: "needs you", tone: "need" };
-  if (isWorking(s)) return { mark: "●", text: s.status === "busy" ? "working" : "compacting", tone: "run" };
-  if (!s.active) return { mark: "○", text: "closed", tone: "" };
-  return { mark: "●", text: (s.status ?? "idle").replaceAll("_", " "), tone: "" };
-}
+// For lib/status.ts. One the server is not holding is closed, unless it ended.
+export const statusOf = (s: SessionSummary): string => (s.active ? (s.status ?? "idle") : (s.conclusion?.status ?? "closed"));
 
 export function ago(time: string, now: number) {
   const minutes = Math.max(0, Math.floor((now - Date.parse(time)) / 60_000));
