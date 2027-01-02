@@ -29,6 +29,7 @@ export function Providers() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean }>();
   const login = useRef<AbortController | null>(null);
+  const methodRequest = useRef(0);
 
   const fail = (e: Error) => setMessage({ text: e.message, error: true });
   const refresh = useCallback(() => {
@@ -38,6 +39,7 @@ export function Providers() {
   useEffect(() => () => login.current?.abort(), []);
 
   const choose = (id: string) => {
+    const request = ++methodRequest.current;
     setProvider(id);
     setMethods([]);
     setMethod("");
@@ -45,10 +47,13 @@ export function Providers() {
     setMessage(undefined);
     if (!id || id === "custom") return;
     api.providerAuthMethods(id).then((all) => {
+      if (request !== methodRequest.current) return;
       setMethods(all);
       if (!all.length) return setMessage({ text: `provider "${id}" has no supported authentication methods`, error: true });
       setMethod(all[0].method);
-    }, fail);
+    }, (error: Error) => {
+      if (request === methodRequest.current) fail(error);
+    });
   };
   const chosen = methods.find((m) => m.method === method);
 

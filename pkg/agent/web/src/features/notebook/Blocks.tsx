@@ -98,4 +98,3 @@ export const BlockView = memo(({ block }: { block: Block }) => {
       return <Notice level={block.level} text={block.text} />;
   }
 });
-

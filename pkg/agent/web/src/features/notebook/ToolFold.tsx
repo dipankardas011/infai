@@ -76,4 +76,3 @@ export const Fold = memo(
   },
   (a, b) => a.onOpen === b.onOpen && same(a.tools, b.tools),
 );
-

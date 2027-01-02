@@ -9,6 +9,16 @@ export type Connection = "connecting" | "live" | "reconnecting" | "failed" | "cl
 // "here": this tab closed it. "elsewhere": the server stopped holding it.
 export type Closed = "" | "here" | "elsewhere";
 
+class StreamDataError extends Error {}
+
+function parseStream<T>(data: string): T {
+  try {
+    return JSON.parse(data) as T;
+  } catch {
+    throw new StreamDataError("The session stream sent unreadable data.");
+  }
+}
+
 // Follows one session for as long as the component is mounted; mount it keyed by
 // id. A reload or a dropped stream rejoins and starts from a fresh snapshot.
 export function useSession(id: string) {
@@ -62,7 +72,7 @@ export function useSession(id: string) {
               first = false;
               mayLoad = false;
               delay = 500;
-              const view: SessionView = JSON.parse(data);
+              const view: SessionView = parseStream<SessionView>(data);
               queue = [];
               setMeta(view.meta);
               setConnection("live");
@@ -70,7 +80,7 @@ export function useSession(id: string) {
               dispatch({ type: "view", view });
               return;
             }
-            const event: StreamEvent = JSON.parse(data);
+            const event: StreamEvent = parseStream<StreamEvent>(data);
             // We fell behind and were dropped: only a new snapshot is complete.
             if (event.delta_kind === "subscriber_gap") {
               stream.abort();
@@ -81,6 +91,11 @@ export function useSession(id: string) {
           });
         } catch (error) {
           if (controller.signal.aborted) return;
+          if (error instanceof StreamDataError) {
+            setProblem(error.message);
+            setConnection("failed");
+            return;
+          }
           if (!stream.signal.aborted) {
             setProblem(error instanceof Error ? error.message : String(error));
             const status = error instanceof ApiError ? error.status : 0;

@@ -316,7 +316,7 @@ export class Vim {
         return;
       }
       case "J": {
-        const n = Math.max(1, this.takeCount());
+        const n = Math.max(2, this.takeCount());
         for (let i = 1; i < n; i++) {
           const l = view.state.doc.lineAt(clampNormal(view.state, view.state.selection.main.head));
           if (l.number >= view.state.doc.lines) break;
@@ -363,7 +363,7 @@ export class Vim {
     const pending = this.awaitChar!;
     this.awaitChar = null;
     if (pending.kind === "replace") {
-      this.replaceChar(view, key);
+      if (Array.from(key).length === 1) this.replaceChar(view, key);
       this.resetPending();
       return;
     }

@@ -17,7 +17,24 @@ export interface ComposerHandle {
 }
 
 // What was typed and not yet sent, kept while the reader looks at the map.
+// A few recent drafts are kept, so base64 attachments from every visited
+// session cannot accumulate for the whole lifetime of the tab.
 const drafts = new Map<string, { text: string; images: Attachment[] }>();
+const MAX_DRAFTS = 8;
+
+function rememberDraft(key: string, draft: { text: string; images: Attachment[] }) {
+  if (!draft.text && !draft.images.length) {
+    drafts.delete(key);
+    return;
+  }
+  drafts.delete(key);
+  drafts.set(key, draft);
+  while (drafts.size > MAX_DRAFTS) {
+    const oldest = drafts.keys().next().value;
+    if (oldest === undefined) break;
+    drafts.delete(oldest);
+  }
+}
 
 // Holds its own text so that typing re-renders nothing else.
 export function Composer({
@@ -54,7 +71,7 @@ export function Composer({
 }) {
   const [text, setText] = useState(() => drafts.get(draftKey)?.text ?? "");
   const [images, setImages] = useState<Attachment[]>(() => drafts.get(draftKey)?.images ?? []);
-  useEffect(() => void drafts.set(draftKey, { text, images }), [draftKey, text, images]);
+  useEffect(() => rememberDraft(draftKey, { text, images }), [draftKey, text, images]);
   const [index, setIndex] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);

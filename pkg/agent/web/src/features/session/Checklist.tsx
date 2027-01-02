@@ -18,4 +18,3 @@ export function Checklist({ tasks }: { tasks: Task[] }) {
     </ul>
   );
 }
-

@@ -24,7 +24,7 @@ export function SessionDock({
   eliciting: Elicitation | null;
   children: ReactNode;
 }) {
-  const { id, timeline, connection, problem, live, closed, reopen, message, setMessage, setAnswered, composer, concluded, armed, agents } = page;
+  const { id, timeline, problem, live, closed, reopen, message, setMessage, setAnswered, composer, concluded, armed, agents } = page;
   // Back to the message box, so that the next keystroke typed cannot answer the
   // next approval.
   const onAnswered = (requestId: string) => {
@@ -40,7 +40,7 @@ export function SessionDock({
           {timeline.mcp.map((s) => `${s.server}: ${s.reason}`).join("\n")}
         </details>
       )}
-      {problem && !live && !closed && connection !== "failed" && (
+      {problem && !live && !closed && (
         <Notice error className={cx(styles.notice, styles.error)}>
           {problem}
         </Notice>
