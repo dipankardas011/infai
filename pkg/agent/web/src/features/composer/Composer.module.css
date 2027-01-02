@@ -1,0 +1,91 @@
+.composer {
+  position: relative;
+  flex: none;
+}
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--ink);
+}
+
+.card:focus-within {
+  outline: 2px solid var(--green);
+}
+
+.card textarea {
+  padding: var(--space-5) var(--space-6) var(--space-3);
+  field-sizing: content;
+  max-height: min(30cqh, 16rem);
+  outline: none;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.chips > label,
+.chips > span,
+.attach {
+  flex: none;
+}
+
+.chips > .model {
+  flex: 0 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+.model > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gauge {
+  gap: var(--space-3);
+  padding-right: var(--space-4);
+}
+
+.gauge meter {
+  width: 56px;
+  height: 6px;
+  border: 0;
+  background: var(--rule);
+}
+
+.gauge meter::-webkit-meter-bar {
+  height: 6px;
+  background: var(--rule);
+}
+
+.chips .attach {
+  margin-left: auto;
+}
+
+@media (max-width: 760px) {
+  .chips {
+    flex-wrap: wrap;
+  }
+}
+
+.composer .suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + var(--space-4));
+  z-index: 7;
+  margin: 0;
+  padding: var(--space-2);
+  max-height: min(38cqh, 320px);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+}
+
+.composer > .staged {
+  padding: var(--space-4);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+}

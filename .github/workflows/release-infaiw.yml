@@ -22,6 +22,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      # dist is not in git; without this the release ships no web UI.
+      - name: Build web UI
+        run: make web-build
+
       - name: Prepare release
         id: release
         shell: bash

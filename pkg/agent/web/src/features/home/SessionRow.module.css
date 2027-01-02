@@ -1,0 +1,124 @@
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto minmax(0, 20ch) 4ch 34px;
+  grid-template-areas: "mark who status extra model time menu";
+  gap: var(--space-1) var(--space-5);
+  align-items: center;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+  font: var(--fs-ui) / 1.6 var(--mono);
+  color: var(--muted);
+}
+
+.row:hover,
+.row:has(.name:focus-visible) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.mark {
+  grid-area: mark;
+}
+
+/* A session that is not open is drawn faint. */
+.mark:not(.open, .need) :global(.icon) {
+  color: var(--border-hi);
+}
+
+.mark.need :global(.icon) {
+  color: var(--yellow);
+}
+
+.who {
+  grid-area: who;
+  min-width: 0;
+}
+
+.name,
+.folder {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.name {
+  font: var(--fs-title) / 1.45 var(--body);
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* The whole row opens the session; its buttons sit above this. */
+.name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.status {
+  grid-area: status;
+  font-weight: 500;
+}
+
+.extra {
+  grid-area: extra;
+}
+
+.extra button {
+  position: relative;
+  z-index: 1;
+}
+
+.model {
+  grid-area: model;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.row time {
+  grid-area: time;
+  text-align: right;
+}
+
+.row .menu {
+  grid-area: menu;
+  z-index: 1;
+}
+
+.row .menu:has([role="menu"]) {
+  z-index: 2;
+}
+
+.need {
+  color: var(--yellow);
+}
+
+.run {
+  color: var(--green);
+}
+
+@media (hover: hover) {
+  .row .menu > button {
+    opacity: 0;
+  }
+
+  .row:hover .menu > button,
+  .row:focus-within .menu > button,
+  .row .menu > button[aria-expanded="true"] {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 900px) {
+  .row {
+    grid-template-columns: 16px minmax(0, 1fr) auto auto 34px;
+    grid-template-areas:
+      "mark who who who menu"
+      ". status extra time .";
+  }
+
+  .model {
+    display: none;
+  }
+}

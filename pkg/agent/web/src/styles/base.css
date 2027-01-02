@@ -1,0 +1,267 @@
+@import "@fontsource/bitcount-grid-single/latin-400.css";
+@import "@fontsource/newsreader/latin-400.css";
+@import "@fontsource/newsreader/latin-400-italic.css";
+@import "@fontsource/newsreader/latin-500.css";
+@import "@fontsource/geist-mono/latin-400.css";
+@import "@fontsource/geist-mono/latin-500.css";
+
+/* Reset and native elements. Controls are styled by src/ui. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  /* Every box is square. */
+  border-radius: 0;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hi) transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+  background-size: 110px 110px, 110px 110px, 22px 22px, 22px 22px;
+  color: var(--text);
+  font: var(--fs-prose) / 1.6 var(--body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Paper grain. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+::selection {
+  background: var(--hl);
+  color: var(--hl-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--green);
+}
+
+h1 {
+  font: 400 var(--fs-page) / 1.05 var(--display);
+  margin: 0 0 var(--space-6);
+  text-wrap: balance;
+}
+
+pre,
+code,
+kbd {
+  font-family: var(--mono);
+  font-size: var(--fs-ui);
+}
+
+:not(pre) > code {
+  color: var(--green);
+  background: var(--surface-2);
+  padding: 0.1em 0.35em;
+}
+
+pre {
+  --surface: var(--term-surface);
+  --surface-2: var(--term-surface-2);
+  --border: var(--term-border);
+  --border-hi: var(--term-border-hi);
+  --text: var(--term-text);
+  --muted: var(--term-muted);
+  --green: var(--term-green);
+  --yellow: var(--term-yellow);
+  --red: var(--term-red);
+  margin: var(--space-4) 0;
+  padding: var(--space-5);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-hi);
+  line-height: 1.55;
+  overflow: auto;
+  max-height: 24rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+kbd {
+  padding: 0 0.4em;
+  border: 1px solid currentcolor;
+}
+
+small,
+.dim {
+  font: var(--fs-ui) / 1.5 var(--mono);
+  color: var(--muted);
+}
+
+label {
+  margin: 0;
+}
+
+dl > div {
+  display: flex;
+  gap: var(--space-5);
+  font: var(--fs-ui) / 1.8 var(--mono);
+}
+
+dt {
+  min-width: 11ch;
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  content: "▸ ";
+  color: var(--green);
+}
+
+details[open] > summary::before {
+  content: "▾ ";
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  vertical-align: -3px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  cursor: pointer;
+}
+
+input[type="checkbox"]:checked,
+input[type="radio"]:checked {
+  background: var(--hl);
+}
+
+input[type="checkbox"]:checked::before {
+  content: "✓";
+  font: 500 var(--fs-ui) / 1 var(--mono);
+}
+
+input[type="radio"]:checked::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: var(--ink);
+}
+
+meter,
+progress {
+  appearance: none;
+  width: 80px;
+  height: 10px;
+  vertical-align: middle;
+  background: var(--surface);
+  border: 1px solid var(--ink);
+}
+
+meter::-webkit-meter-inner-element {
+  display: block;
+}
+
+meter::-webkit-meter-bar {
+  height: 8px;
+  background: var(--surface);
+  border: 0;
+  border-radius: 0;
+}
+
+meter::-webkit-meter-optimum-value,
+progress::-webkit-progress-value {
+  background: var(--green);
+  border-radius: 0;
+}
+
+meter::-moz-meter-bar,
+progress::-moz-progress-bar {
+  background: var(--green);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--surface);
+}
+
+/* Agent and tool marks. */
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.18em;
+  fill: currentcolor;
+}
+
+.icon.interactive {
+  color: var(--green);
+}
+
+.icon.sidecar,
+.icon.child {
+  color: var(--icon-child);
+}
+
+.icon.brain,
+.icon.loop {
+  color: var(--icon-memory);
+}
+
+.icon.swarm {
+  color: var(--icon-swarm);
+}

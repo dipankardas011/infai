@@ -1,0 +1,93 @@
+.tools {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-4) var(--space-8);
+  font: var(--fs-ui) / 1.6 var(--mono);
+  color: var(--muted);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  color: var(--text-2);
+}
+
+.legend i {
+  display: inline-block;
+  width: 26px;
+  height: 0;
+  vertical-align: middle;
+  border-top: 6px solid var(--green);
+}
+
+.legend i.branch {
+  border-top: 6px dashed var(--line-1);
+}
+
+.legend i.side {
+  border-top: 3px solid var(--text-2);
+}
+
+.hint {
+  margin-left: auto;
+}
+
+.error {
+  padding: 0 var(--space-8) var(--space-4);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--space-6);
+  padding: 0 var(--space-8) var(--space-7);
+}
+
+.scroll {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  cursor: grab;
+  user-select: none;
+}
+
+.scroll:active {
+  cursor: grabbing;
+}
+
+.empty {
+  padding: var(--space-10);
+}
+
+.canvas {
+  position: relative;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+/* Zoomed far out, only the shape of the journey can be read. */
+.far > button > * {
+  visibility: hidden;
+}
+
+@media (max-width: 899px) {
+  .body {
+    flex-direction: column;
+    padding: 0 var(--space-4) var(--space-4);
+  }
+
+  .tools {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .hint {
+    display: none;
+  }
+}

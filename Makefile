@@ -55,6 +55,10 @@ test: ## Run all tests
 test-race: ## Run all tests with the race detector
 	CGO_ENABLED=$(CGO_ENABLED) $(GO) test -race ./...
 
+.PHONY: web-build
+web-build: ## Rebuild the embedded web UI into pkg/agent/web/dist (needs Node)
+	cd pkg/agent/web && npm ci --no-audit --no-fund && npm run build
+
 .PHONY: vet
 vet: ## Run go vet
 	$(GO) vet ./...

@@ -1,0 +1,23 @@
+.field,
+.check {
+  display: block;
+  margin-bottom: var(--space-5);
+}
+
+.field > span {
+  display: block;
+  font: 500 var(--fs-ui) / 2 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--green);
+}
+
+.field > input:not([type="checkbox"]),
+.field > select,
+.field > textarea {
+  width: 100%;
+}
+
+.check > input {
+  margin-right: var(--space-3);
+}

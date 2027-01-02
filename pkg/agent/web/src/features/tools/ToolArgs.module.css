@@ -1,0 +1,48 @@
+.fields {
+  margin: var(--space-2) 0;
+}
+
+.fields > div {
+  display: grid;
+  grid-template-columns: minmax(0, 13ch) minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.fields dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fields dd {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+.fields ul {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.fields .fields {
+  margin: 0;
+}
+
+.add,
+.del,
+.same {
+  display: block;
+}
+
+.add {
+  color: var(--green);
+  background: var(--diff-add);
+}
+
+.del {
+  color: var(--red);
+  background: var(--diff-del);
+}
+
+.same {
+  color: var(--muted);
+}

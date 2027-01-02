@@ -1,0 +1,36 @@
+.notice {
+  flex: none;
+  padding: var(--space-3) var(--space-5);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  max-height: 20cqh;
+  overflow: auto;
+}
+
+.notice.error {
+  border-color: var(--red);
+}
+
+.line {
+  display: flex;
+  gap: var(--space-5);
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.closed {
+  flex: none;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+}
+
+.closed > :last-child {
+  margin-top: var(--space-5);
+}
+
+.hints {
+  font: var(--fs-ui) / 1.6 var(--mono);
+  color: var(--text-2);
+  text-align: center;
+}

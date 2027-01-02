@@ -1,0 +1,21 @@
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+  font-size: var(--fs-prose-sm);
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid var(--border-hi);
+  background: var(--surface);
+  padding: var(--space-2) var(--space-4);
+}

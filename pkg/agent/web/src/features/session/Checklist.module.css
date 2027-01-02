@@ -1,0 +1,29 @@
+.tasks {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding-left: 0;
+  overflow-wrap: anywhere;
+  font: var(--fs-ui) / 1.7 var(--mono);
+}
+
+.tasks li {
+  padding-left: var(--space-7);
+  text-indent: calc(-1 * var(--space-7));
+  margin-bottom: var(--space-2);
+}
+
+.tasks small {
+  display: none;
+}
+
+.completed {
+  color: var(--muted);
+}
+
+.in_progress {
+  color: var(--yellow);
+}
+
+.pending {
+  color: inherit;
+}

@@ -1,0 +1,78 @@
+.row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: 0;
+  padding-right: var(--space-6);
+  text-align: left;
+  color: var(--muted);
+}
+
+.row[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--hl) 60%, transparent);
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.row i {
+  font-style: normal;
+}
+
+.station .title {
+  font: 400 var(--fs-input) / 1.65 var(--mono);
+  color: var(--text);
+}
+
+.off .title {
+  color: var(--muted);
+}
+
+.row b {
+  flex: none;
+  min-width: 2.4em;
+  font: 500 var(--fs-input) / 1.4 var(--mono);
+  color: var(--green);
+}
+
+.compaction .title {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.row em {
+  flex: none;
+  font-style: normal;
+}
+
+.row .hereTag {
+  padding: 0 var(--space-4);
+  background: var(--ink);
+  color: var(--surface);
+  white-space: nowrap;
+}
+
+.gateTag {
+  color: var(--green);
+  white-space: nowrap;
+}
+
+.gateTag.fail {
+  color: var(--red);
+}
+
+.run,
+.sidecar {
+  color: var(--muted);
+}

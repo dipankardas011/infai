@@ -1,0 +1,36 @@
+.policy {
+  margin-block: var(--space-7);
+}
+
+.policy h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  column-gap: var(--space-7);
+}
+
+.grid > div {
+  flex-wrap: wrap;
+}
+
+.grid dt {
+  flex: 1;
+}
+
+.allow dd {
+  color: var(--green);
+}
+
+.deny dd {
+  color: var(--red);
+}
+
+.human dd {
+  color: inherit;
+}

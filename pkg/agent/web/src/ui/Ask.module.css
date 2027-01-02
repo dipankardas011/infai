@@ -1,0 +1,16 @@
+.ask {
+  padding: var(--space-2) var(--space-1);
+}
+
+.ask h2 {
+  margin: 0 0 var(--space-4);
+  font: 500 var(--fs-heading) / 1.25 var(--body);
+}
+
+.ask p {
+  overflow-wrap: anywhere;
+}
+
+.ask input {
+  margin-bottom: var(--space-5);
+}

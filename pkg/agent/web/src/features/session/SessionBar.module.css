@@ -1,0 +1,158 @@
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  height: 50px;
+  padding: 0 var(--space-8);
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--ink);
+  font: var(--fs-ui) / 1.4 var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+  position: relative;
+  z-index: 8;
+}
+
+.bar a {
+  text-decoration: none;
+}
+
+.bar .back {
+  color: var(--text-2);
+  padding-right: var(--space-6);
+  border-right: 1px solid var(--rule);
+}
+
+.bar h1 {
+  /* The global balanced wrapping would beat the bar's nowrap. */
+  text-wrap: nowrap;
+  margin: 0;
+  min-width: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 500 var(--fs-heading) / 1.3 var(--body);
+  color: var(--text);
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.state i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--border-hi);
+}
+
+.idle i,
+.busy i,
+.compacting i,
+.connecting i,
+.reconnecting i {
+  background: var(--green);
+}
+
+.busy i,
+.compacting i,
+.connecting i,
+.reconnecting i,
+.waiting_approval i {
+  animation: pulse var(--motion-pulse) ease-in-out infinite;
+}
+
+.waiting_approval {
+  color: var(--yellow);
+  font-weight: 500;
+}
+
+.waiting_approval i {
+  background: var(--yellow);
+}
+
+.failed i,
+.tombstone i {
+  background: var(--red);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+    scale: 0.75;
+  }
+}
+
+.project {
+  color: var(--text-2);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar > nav {
+  margin-left: auto;
+}
+
+.bar .stop {
+  margin-left: auto;
+}
+
+.bar .stop + nav {
+  margin-left: 0;
+}
+
+@media (max-width: 959px) {
+  .path,
+  .project {
+    display: none;
+  }
+}
+
+/* Two rows: where you are, then what is happening and what to look at. */
+@media (max-width: 699px) {
+  .bar {
+    flex-wrap: wrap;
+    height: auto;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .kind,
+  .parent,
+  .stop kbd {
+    display: none;
+  }
+
+  .back span {
+    display: none;
+  }
+
+  .bar h1 {
+    flex: 1 1 0;
+  }
+
+  .bar .menu {
+    order: 1;
+  }
+
+  .bar::after {
+    content: "";
+    order: 2;
+    flex-basis: 100%;
+    margin-top: calc(-1 * var(--space-3));
+  }
+
+  .bar .state,
+  .bar .stop,
+  .bar > nav {
+    order: 3;
+  }
+}

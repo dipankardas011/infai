@@ -1,0 +1,60 @@
+.detail {
+  flex: none;
+  width: min(360px, 38vw);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+  padding: var(--space-6) var(--space-7);
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  animation: rise var(--motion) ease-out;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+.detail header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 500 var(--fs-ui) / 1.8 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--green);
+}
+
+.text {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.text p {
+  margin: 0 0 var(--space-4);
+}
+
+.detail small {
+  display: block;
+}
+
+.gate {
+  color: var(--green);
+}
+
+.gate.fail {
+  color: var(--red);
+}
+
+@media (max-width: 899px) {
+  .detail {
+    width: auto;
+    max-height: 45%;
+  }
+}

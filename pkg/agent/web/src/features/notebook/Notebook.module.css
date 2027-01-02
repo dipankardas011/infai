@@ -1,0 +1,142 @@
+/* An outline, a sheet of paper and margin notes, on the graph-paper desk. */
+.body {
+  --outline-w: 220px;
+  --page-w: 780px;
+  --margin-w: 0px;
+  --gap: 0px;
+  --col-gap: var(--space-8);
+  --gutter: 84px;
+  --pad: var(--space-10);
+  flex: 1;
+  min-height: 0;
+  /* The rail and the cards measure themselves against it, and the page dimmer
+     stays fixed to it. */
+  container-type: size;
+}
+
+@media (min-width: 1300px) {
+  .body {
+    --outline-w: clamp(236px, 16vw, 260px);
+    --margin-w: clamp(280px, 21vw, 330px);
+    --gap: var(--space-9);
+    --col-gap: var(--space-9);
+  }
+}
+
+.scroll {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: var(--outline-w) minmax(0, calc(var(--page-w) + var(--gap) + var(--margin-w)));
+  column-gap: var(--col-gap);
+  justify-content: center;
+  min-height: 100cqh;
+  padding: 0 var(--space-8);
+}
+
+.stream {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.paper {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  margin-top: var(--space-8);
+  padding: var(--space-5) 0 var(--space-9);
+}
+
+.paper::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: calc(var(--margin-w) + var(--gap));
+  /* A ruled notebook's margin line, in the desk's green. */
+  background:
+    linear-gradient(color-mix(in srgb, var(--green) 30%, transparent), color-mix(in srgb, var(--green) 30%, transparent))
+      calc(var(--gutter) - 14px) 0 / 1px 100% no-repeat,
+    var(--paper);
+  border: 1px solid var(--ink);
+}
+
+.blank {
+  padding: 14cqh var(--pad) 60px var(--gutter);
+  margin-right: calc(var(--margin-w) + var(--gap));
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.blank h2 {
+  margin: 0 0 var(--space-4);
+  font: 500 var(--fs-page) / 1.15 var(--body);
+  color: var(--text);
+}
+
+.dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  width: calc(100% - var(--margin-w) - var(--gap));
+  padding: var(--space-5) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: 90cqh;
+}
+
+.dock > * {
+  margin: 0;
+}
+
+/* Dims the page without taking the pointer, so it still scrolls. */
+[data-asking] .dock::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--scrim-light);
+}
+
+.dock .jump {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+}
+
+@media (max-width: 1099px) {
+  .grid {
+    grid-template-columns: minmax(0, var(--page-w));
+  }
+}
+
+@media (max-width: 699px) {
+  .body {
+    --gutter: var(--space-7);
+    --pad: var(--space-7);
+  }
+
+  .grid {
+    padding: 0 var(--space-4);
+  }
+
+  .paper {
+    margin-top: var(--space-5);
+  }
+
+  .paper::before {
+    background: var(--paper);
+  }
+}

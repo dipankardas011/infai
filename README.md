@@ -272,12 +272,14 @@ secrets) and restart the service.
 ## Building from source
 
 Requires Go 1.26+. infai also needs a C compiler, because it uses SQLite through CGO;
-infaiw does not.
+infaiw does not. The infaiw web UI needs Node 22.22+; without `make web-build` the
+binary has no web UI.
 
 ```bash
 git clone https://github.com/dipankardas011/infai.git
 cd infai
 CGO_ENABLED=1 go build -o infai ./cmd/inference
+make web-build
 CGO_ENABLED=0 go build -o infaiw ./cmd/agent
 go test ./...
 ```

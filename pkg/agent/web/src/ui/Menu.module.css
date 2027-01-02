@@ -1,0 +1,42 @@
+.menu {
+  position: relative;
+  display: inline-flex;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.menu .trigger {
+  min-width: var(--control-sm);
+  font-size: var(--fs-title);
+  line-height: 1;
+}
+
+.list {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 5;
+  display: grid;
+  min-width: 200px;
+  padding: var(--space-2);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+}
+
+.menu .item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+}
+
+.item kbd {
+  border: 0;
+  color: var(--muted);
+}
+
+.menu .danger {
+  color: var(--red);
+}

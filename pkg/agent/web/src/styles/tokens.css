@@ -1,0 +1,97 @@
+/* The only place for colour literals, font stacks and the size scales.
+   § gh-pages style.css `.is-w` (the "desk" palette) */
+:root {
+  color-scheme: light;
+
+  --bg: #e3ecdc;
+  --bg-deep: #d6e1ce;
+  --surface: #eef4e9;
+  --surface-2: #d9e4d1;
+  --border: #c6d4bc;
+  --border-hi: #a3b597;
+  --text: #18231c;
+  --text-2: #2c3a31;
+  --muted: #3b4940;
+  --green: #1d6b55;
+  --hl: #8cc79c;
+  --hl-ink: #1b2420;
+  --yellow: #7d5a0e;
+  --red: #b3363a;
+  --ink: #18231c;
+
+  --paper: color-mix(in srgb, var(--surface) 55%, #fff);
+  --rule: color-mix(in srgb, var(--ink) 16%, transparent);
+  --edge: color-mix(in srgb, var(--ink) 48%, transparent);
+  --hover: color-mix(in srgb, var(--hl) 45%, transparent);
+  --on-red: #fff;
+  --attention: #fdf3d6;
+  --scrim: rgba(24, 35, 28, 0.35);
+  --scrim-light: rgba(24, 35, 28, 0.17);
+  --grid-major: rgba(29, 107, 85, 0.11);
+  --grid-minor: rgba(29, 107, 85, 0.055);
+
+  /* Terminal material stays dark on the paper. */
+  --term-surface: #121a16;
+  --term-surface-2: #18221d;
+  --term-border: #222e28;
+  --term-border-hi: #33433a;
+  --term-text: #dde5d1;
+  --term-muted: #80907f;
+  --term-green: #83c092;
+  --term-yellow: #dbbc7f;
+  --term-red: #e67e80;
+  --diff-add: rgba(131, 192, 146, 0.13);
+  --diff-del: rgba(230, 126, 128, 0.13);
+
+  /* Agent and tool marks; branch lines of the map. */
+  --icon-child: #2b647c;
+  --icon-memory: #7d3f72;
+  --icon-swarm: #a9431f;
+  --line-1: #9a6a00;
+  --line-2: #8a3f6e;
+  --line-3: #2d5f91;
+  --line-4: #a14a24;
+
+  /* The logo and large page titles only. */
+  --display: "Bitcount Grid Single", "Geist Mono", monospace;
+  /* Agent prose and names. */
+  --body: "Newsreader", Georgia, serif;
+  /* What the user types, labels, code. */
+  --mono: "Geist Mono", ui-monospace, Menlo, monospace;
+
+  --fs-ui: 12.5px;
+  --fs-input: 14.5px;
+  --fs-prose-sm: 16px;
+  --fs-prose: 17px;
+  --fs-title: 19px;
+  --fs-heading: 22px;
+  --fs-heading-lg: 26px;
+  --fs-page: clamp(1.8rem, 3vw, 2.5rem);
+  --fs-logo: 1.6rem;
+
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 20px;
+  --space-8: 24px;
+  --space-9: 32px;
+  --space-10: 48px;
+
+  --control-sm: 28px;
+  --control-md: 36px;
+
+  --motion-fast: 0.16s;
+  --motion: 0.3s;
+  --motion-pulse: 1.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0s;
+    --motion: 0s;
+    --motion-pulse: 0s;
+  }
+}

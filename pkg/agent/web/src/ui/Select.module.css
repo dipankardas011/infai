@@ -1,0 +1,93 @@
+.select {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 var(--space-4);
+  font: 400 var(--fs-ui) / 1.5 var(--mono);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  cursor: pointer;
+}
+
+.sm {
+  height: var(--control-sm);
+}
+
+.md {
+  height: var(--control-md);
+}
+
+.bare {
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Browsers without it keep the native list behind the themed box. */
+@supports (appearance: base-select) {
+  .select,
+  .select::picker(select) {
+    appearance: base-select;
+  }
+
+  .select {
+    min-height: 0;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .select:hover:not(:disabled),
+  .select:open {
+    background: var(--hover);
+  }
+
+  .select::picker-icon {
+    content: "▾";
+    color: var(--green);
+  }
+
+  .select::picker(select) {
+    max-height: min(40vh, 320px);
+    margin-block: var(--space-2);
+    padding: var(--space-2) 0;
+    overflow-y: auto;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--ink);
+    border-radius: 0;
+  }
+
+  .select option {
+    min-height: 0;
+    padding: var(--space-2) var(--space-5);
+    gap: var(--space-4);
+    font: var(--fs-ui) / 1.6 var(--mono);
+    text-transform: none;
+    letter-spacing: 0;
+    cursor: pointer;
+  }
+
+  .select option::checkmark {
+    content: "✓";
+    color: var(--green);
+  }
+
+  .select option:checked {
+    background: var(--bg-deep);
+  }
+
+  .select option:hover,
+  .select option:focus-visible {
+    background: var(--hl);
+    color: var(--hl-ink);
+    outline: none;
+  }
+}

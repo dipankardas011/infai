@@ -1,0 +1,43 @@
+.page {
+  display: block;
+  overflow-y: auto;
+  padding: var(--space-7) var(--space-8) var(--space-10);
+}
+
+.page > * {
+  max-width: 920px;
+  margin-inline: auto;
+}
+
+.page > [data-prompt-card] {
+  margin-top: var(--space-5);
+}
+
+.head {
+  margin-bottom: var(--space-7);
+  border-bottom: 1px solid var(--ink);
+}
+
+.head h1 {
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.head p {
+  margin: 0 0 var(--space-6);
+  color: var(--text-2);
+}
+
+.page h2 {
+  margin-top: var(--space-9);
+  margin-bottom: var(--space-4);
+  font: 500 var(--fs-ui) / 2 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--green);
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding-inline: var(--space-6);
+  }
+}

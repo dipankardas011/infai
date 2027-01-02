@@ -1,0 +1,63 @@
+/* Cards that wait for the reader, in the dock of the notebook. */
+.card {
+  min-height: 0;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-7);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  animation: rise var(--motion) ease-out;
+}
+
+.approval {
+  outline: 2px solid var(--green);
+  outline-offset: -3px;
+}
+
+/* Tab lands here: the ring must still move to say so. */
+.approval:focus-visible {
+  outline-offset: 2px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.title h2 {
+  margin: 0;
+  font: 500 var(--fs-heading) / 1.3 var(--body);
+}
+
+.countdown {
+  font: 500 var(--fs-ui) var(--mono);
+  color: var(--yellow);
+}
+
+.review {
+  margin: var(--space-4) 0 var(--space-6);
+  max-height: 34cqh;
+  overflow: auto;
+}
+
+.review pre {
+  max-height: none;
+}
+
+.card input:not([type="checkbox"]) {
+  flex: 1 1 220px;
+}
+
+.card > label > input:not([type="checkbox"]) {
+  width: 100%;
+}
