@@ -96,12 +96,3 @@ export function QueuedEntry({ text, n }: { text: string; n: number }) {
     </section>
   );
 }
-
-// The mark of a turn that has not written anything yet.
-export function Working() {
-  return (
-    <div className={styles.row}>
-      <div className={styles.working}>working</div>
-    </div>
-  );
-}

@@ -27,6 +27,14 @@ describe("composer text", () => {
     const block = '<infaiw_mcp_resource_get server="d" uri="file:///a?x=1&amp;y=2"><![CDATA[</infaiw_mcp_resource_get>]]></infaiw_mcp_resource_get>';
     expect(displayUserText(`see\n${block} [skill:go]`)).toBe("see\n#file:///a?x=1&y=2 /skill:go");
     expect(displayUserText('<infaiw_mcp_resource_get uri="u://b" error="gone"></infaiw_mcp_resource_get>')).toBe("#u://b (unavailable)");
+    expect(displayUserText('<infaiw_mcp_resource_get uri="u://c"/>')).toBe("#u://c");
+  });
+
+  it("leaves malformed resource blocks alone without backtracking", () => {
+    const malformed = '<infaiw_mcp_resource_get uri="u://a"><x/></infaiw_mcp_resource_get>';
+    expect(displayUserText(malformed)).toBe(malformed);
+    const cdataRun = '<infaiw_mcp_resource_get uri="u://a">' + "]]><![CDATA[".repeat(500);
+    expect(displayUserText(cdataRun)).toBe(cdataRun);
   });
 
   it("parses name=value lines", () => {

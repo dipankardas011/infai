@@ -1,3 +1,4 @@
+import { Syntax } from "../../ui/Syntax";
 import { useEffect, useRef, useState } from "react";
 import { cx } from "../../lib/cx";
 import { clip, prettyJSON } from "../../lib/format";
@@ -43,7 +44,7 @@ function Input({ tool, line }: { tool: ToolItem; line: ToolLine }) {
         </Button>
         <CopyButton text={typeof command === "string" && !raw ? command : prettyJSON(tool.args)} what="input" />
       </header>
-      <Clamp height="20rem">{raw ? <pre>{clip(prettyJSON(tool.args))}</pre> : <ToolArgs name={tool.name} args={tool.args} />}</Clamp>
+      <Clamp height="20rem">{raw ? <pre><Syntax language="json" text={clip(prettyJSON(tool.args))} /></pre> : <ToolArgs name={tool.name} args={tool.args} />}</Clamp>
     </section>
   );
 }

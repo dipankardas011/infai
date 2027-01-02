@@ -1,0 +1,139 @@
+dialog:has(.editor) {
+  width: min(64rem, 96vw);
+  margin: auto;
+  max-height: 94dvh;
+  background: var(--term-surface);
+  border-color: var(--term-border-hi);
+}
+
+dialog:has(.editor) > div {
+  padding: 0;
+}
+
+.editor {
+  --mode: var(--term-green);
+  --text: var(--term-text);
+  --border-hi: var(--term-border-hi);
+  color-scheme: dark;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.editor[data-mode="insert"] { --mode: var(--term-blue); }
+.editor[data-mode^="visual"] { --mode: var(--term-pink); }
+.editor[data-mode="replace"] { --mode: var(--term-orange); }
+
+.buffer :global(.cm-editor) {
+  height: 72dvh;
+  font-size: var(--text-base);
+  outline: none;
+}
+
+.buffer :global(.cm-scroller) {
+  font-family: var(--mono);
+  overflow: auto;
+}
+
+.buffer :global(.cm-content) {
+  color: var(--term-text);
+  caret-color: var(--mode);
+}
+
+/* § The paper theme sets dark selection text. CodeMirror draws its own background. */
+.buffer :global(.cm-content) ::selection,
+.buffer :global(.cm-content)::selection {
+  color: var(--term-text);
+  background: transparent;
+}
+
+.buffer :global(.cm-editor.cm-focused .cm-selectionBackground),
+.buffer :global(.cm-editor .cm-selectionBackground) {
+  background: var(--term-border-hi) !important;
+}
+
+.buffer :global(.cm-editor .cm-cursor) { border-left-color: var(--mode); }
+
+.editor[data-mode="normal"] .buffer :global(.cm-editor .cm-cursor),
+.editor[data-mode^="visual"] .buffer :global(.cm-editor .cm-cursor) {
+  width: 0.6em;
+  margin-left: -0.05em;
+  border-left: none;
+  background: var(--mode);
+  opacity: 0.75;
+}
+
+.buffer :global(.cm-editor .cm-gutters),
+.buffer :global(.cm-editor .cm-panels) {
+  color: var(--term-muted);
+  background: var(--term-surface);
+  border-color: var(--term-border);
+}
+
+.buffer :global(.cm-editor .cm-activeLineGutter) {
+  color: var(--mode);
+  background: var(--term-surface-2);
+}
+
+.buffer :global(.cm-editor .cm-activeLine) {
+  background: var(--term-surface-2);
+}
+
+.editor[data-mode^="visual"] :global(.cm-editor .cm-activeLine) {
+  background: transparent;
+}
+
+.prompt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  color: var(--term-text);
+  background: var(--term-surface-2);
+  border-top: 1px solid var(--term-border);
+  font: 400 var(--text-sm) / 1.5 var(--mono);
+}
+
+.prompt input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--term-text);
+  background: transparent;
+  border: 0;
+  outline: none;
+  font: 400 var(--text-sm) / 1.5 var(--mono);
+}
+
+.hint {
+  padding: var(--space-2) var(--space-3);
+  color: var(--term-muted);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  background: var(--term-border);
+}
+
+.status b, .status button {
+  padding: var(--space-2) var(--space-4);
+  white-space: nowrap;
+}
+
+.status b, .status button:hover {
+  text-transform: uppercase;
+  color: var(--term-surface);
+  background: var(--mode);
+}
+
+.status span:first-of-type {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status button {
+  color: var(--mode);
+  border-left: 1px solid var(--term-border-hi);
+}

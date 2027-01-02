@@ -143,16 +143,6 @@
   color: var(--muted);
 }
 
-.tail {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font: var(--text-md) / 1.6 var(--italic);
-  font-size-adjust: var(--italic-fit);
-  font-style: italic;
-}
-
 .thought {
   margin-top: var(--space-3);
   padding-left: var(--space-6);

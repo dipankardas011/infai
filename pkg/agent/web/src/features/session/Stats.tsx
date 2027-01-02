@@ -1,3 +1,4 @@
+import { Syntax } from "../../ui/Syntax";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../lib/api";
@@ -224,7 +225,7 @@ export function Stats({
           )}
           {meta?.eval_bash_script && (
             <Fold title="Acceptance script">
-              <pre>{meta.eval_bash_script}</pre>
+              <pre><Syntax language="bash" text={meta.eval_bash_script} /></pre>
             </Fold>
           )}
         </section>

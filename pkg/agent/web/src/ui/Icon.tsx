@@ -19,6 +19,7 @@ import {
   Plug,
   RotateCw,
   Shield,
+  SquareTerminal,
   Triangle,
   User,
   X,
@@ -73,6 +74,7 @@ const icons: Record<IconName, LucideIcon> = {
   // Not two squares: those are a sidecar.
   copy: Clipboard,
   folder: FolderOpen,
+  terminal: SquareTerminal,
 };
 
 export function Icon({ name }: { name: IconName }) {

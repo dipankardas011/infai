@@ -5,7 +5,7 @@ import { groupEntries } from "../../lib/notebook";
 import type { Item, Pending } from "../../lib/timeline";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { EntryView, QueuedEntry, Working } from "./Entry";
+import { EntryView, QueuedEntry } from "./Entry";
 import { Outline } from "./Outline";
 import styles from "./Notebook.module.css";
 
@@ -42,8 +42,6 @@ export function Notebook({
   const [detached, setDetached] = useState(false);
   const entries = useMemo(() => groupEntries(items), [items]);
   const requests = entries.filter((e) => e.n).length;
-  const last = items[items.length - 1];
-  const streaming = !!last && "open" in last && last.open;
 
   const toBottom = () => {
     const el = scroller.current!;
@@ -101,7 +99,7 @@ export function Notebook({
               if ((e.target as Element).closest("[data-paper] [aria-expanded], [data-paper] summary")) following.current = false;
             }}
           >
-            <div className={styles.paper} data-paper>
+            <div className={styles.paper} data-paper data-running={running}>
               {!entries.length && !pending.length && <div className={styles.blank}>{blank}</div>}
               {entries.map((entry) => (
                 <EntryView key={entry.key} entry={entry} onOpen={onOpen} />
@@ -109,7 +107,6 @@ export function Notebook({
               {pending.map((p, i) => (
                 <QueuedEntry key={p.clientMessageId} text={p.text} n={requests + i + 1} />
               ))}
-              {running && !streaming && <Working />}
             </div>
             <div className={styles.dock}>
               {detached && (

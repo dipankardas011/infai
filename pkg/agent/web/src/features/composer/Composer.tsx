@@ -1,3 +1,4 @@
+import { Advanced } from "../../ui/Advanced";
 import { type ReactNode, type Ref, useImperativeHandle, useState, useEffect, useRef } from "react";
 import { matchResources } from "../../lib/resources";
 import { matchCommands, type Suggestion } from "../../lib/text";
@@ -193,9 +194,12 @@ export function Composer({
         />
         <div className={styles.chips}>
           {chips}
-          <Button size="sm" className={styles.attach} onClick={() => picker.current!.click()} disabled={disabled || !acceptsImages} title="Attach image (or paste / drop one)">
-            + image
-          </Button>
+          <div className={styles.actions}>
+            <Button size="sm" onClick={() => picker.current!.click()} disabled={disabled || !acceptsImages} title="Attach image (or paste / drop one)">
+              + image
+            </Button>
+            <Advanced text={text} change={change} />
+          </div>
         </div>
         <input
           ref={picker}

@@ -21,7 +21,7 @@
 
 .chips {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-6) var(--space-5);
@@ -29,7 +29,7 @@
 
 .chips > label,
 .chips > span,
-.attach {
+.actions {
   flex: none;
 }
 
@@ -49,15 +49,13 @@
   padding-right: var(--space-4);
 }
 
-.chips .attach {
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
   margin-left: auto;
 }
 
-@media (max-width: 47.5em) {
-  .chips {
-    flex-wrap: wrap;
-  }
-}
 
 .composer .suggestions {
   position: absolute;

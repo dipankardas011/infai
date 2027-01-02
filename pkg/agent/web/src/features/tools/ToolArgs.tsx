@@ -1,3 +1,4 @@
+import { Syntax } from "../../ui/Syntax";
 // What a tool call would do, laid out the way it is reviewed.
 import { clip } from "../../lib/format";
 import { diffLines, parseArgs } from "../../lib/notebook";
@@ -61,7 +62,7 @@ export function ToolArgs({ name, args }: { name: string; args: string }) {
           in {text("workdir") || "workspace root"}
           {typeof a.timeout === "number" && ` · timeout ${a.timeout}s`}
         </small>
-        <pre>{clip(text("command")!)}</pre>
+        <pre><Syntax language="bash" text={clip(text("command")!)} /></pre>
       </>
     );
   }
@@ -93,7 +94,7 @@ export function ToolArgs({ name, args }: { name: string; args: string }) {
         {text("acceptance_script") && (
           <>
             <small>acceptance script (must be read-only)</small>
-            <pre>{clip(text("acceptance_script")!)}</pre>
+            <pre><Syntax language="bash" text={clip(text("acceptance_script")!)} /></pre>
           </>
         )}
       </>

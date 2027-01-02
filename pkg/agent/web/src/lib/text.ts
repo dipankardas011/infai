@@ -108,17 +108,70 @@ export function parseSubmission(text: string, prompts: McpPrompt[], hasImages: b
 const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#34": '"', "#39": "'" };
 
 // session.resourceBlock: an expanded #uri reference is shown as it was typed.
-const resourceBlock =
-  /<infaiw_mcp_resource_get\b([^>]*?)(?:\/>|>(?:<!\[CDATA\[[\s\S]*?\]\]>|[^<])*<\/infaiw_mcp_resource_get>)/g;
+// Scanned linearly rather than matched with nested regex groups: a malformed
+// run of CDATA markers must not trigger catastrophic backtracking.
+const resourceTag = "<infaiw_mcp_resource_get";
+const resourceClose = "</infaiw_mcp_resource_get>";
+const cdataOpen = "<![CDATA[";
+const cdataClose = "]]>";
+const wordChar = /[A-Za-z0-9_]/;
+
+function replaceResources(text: string): string {
+  let out = "";
+  let pos = 0;
+  while (pos < text.length) {
+    const start = text.indexOf(resourceTag, pos);
+    if (start < 0) return out + text.slice(pos);
+    const after = text[start + resourceTag.length] ?? "";
+    if (wordChar.test(after)) {
+      out += text.slice(pos, start + resourceTag.length);
+      pos = start + resourceTag.length;
+      continue;
+    }
+    const gt = text.indexOf(">", start + resourceTag.length);
+    if (gt < 0) return out + text.slice(pos);
+    let attributes: string;
+    let end: number;
+    if (text[gt - 1] === "/") {
+      attributes = text.slice(start + resourceTag.length, gt - 1);
+      end = gt + 1;
+    } else {
+      attributes = text.slice(start + resourceTag.length, gt);
+      let p = gt + 1;
+      let closeAt = -1;
+      for (;;) {
+        const lt = text.indexOf("<", p);
+        if (lt < 0) break;
+        if (text.startsWith(resourceClose, lt)) {
+          closeAt = lt + resourceClose.length;
+          break;
+        }
+        if (text.startsWith(cdataOpen, lt)) {
+          const close = text.indexOf(cdataClose, lt + cdataOpen.length);
+          if (close < 0) break;
+          p = close + cdataClose.length;
+          continue;
+        }
+        break;
+      }
+      if (closeAt < 0) {
+        // A bare '<' or an unterminated block is left as typed.
+        out += text.slice(pos, start + resourceTag.length);
+        pos = start + resourceTag.length;
+        continue;
+      }
+      end = closeAt;
+    }
+    const uri = /uri="([^"]*)"/.exec(attributes)?.[1] ?? "";
+    const plain = uri.replace(/&(amp|lt|gt|quot|apos|#34|#39);/g, (_m, e: string) => entities[e]);
+    out += text.slice(pos, start) + `#${plain}${attributes.includes(' error="') ? " (unavailable)" : ""}`;
+    pos = end;
+  }
+  return out;
+}
 
 export function displayUserText(text: string): string {
-  return text
-    .replace(resourceBlock, (_, attributes: string) => {
-      const uri = /uri="([^"]*)"/.exec(attributes)?.[1] ?? "";
-      const plain = uri.replace(/&(amp|lt|gt|quot|apos|#34|#39);/g, (_m, e: string) => entities[e]);
-      return `#${plain}${attributes.includes(' error="') ? " (unavailable)" : ""}`;
-    })
-    .replace(/\[skill:([A-Za-z0-9._-]+)\]/g, "/skill:$1");
+  return replaceResources(text).replace(/\[skill:([A-Za-z0-9._-]+)\]/g, "/skill:$1");
 }
 
 export const oneLine = (text: string, max = 200) => {

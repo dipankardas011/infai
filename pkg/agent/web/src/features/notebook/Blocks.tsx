@@ -42,7 +42,6 @@ function Reasoning({ text, streaming }: { text: string; streaming: boolean }) {
       <Button variant="plain" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name={open ? "open" : "closed"} /> {streaming ? "thinking…" : "thinking"}
       </Button>
-      {!open && streaming && <span className={styles.tail}>{text.slice(-110).replace(/\s+/g, " ")}</span>}
       {open && <div className={styles.thought}>{text}</div>}
     </aside>
   );

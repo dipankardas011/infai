@@ -287,3 +287,13 @@ progress::-webkit-progress-bar {
 .icon.swarm {
   color: var(--icon-swarm);
 }
+
+/* § Lezer classHighlighter, shared by the notebook and Vim. */
+.tok-keyword, .tok-deleted { color: var(--term-red); }
+.tok-operator, .tok-url, .tok-regexp { color: var(--term-orange); }
+.tok-string, .tok-string2, .tok-inserted { color: var(--term-aqua); }
+.tok-typeName, .tok-className, .tok-labelName { color: var(--term-yellow); }
+.tok-number, .tok-bool, .tok-atom, .tok-literal { color: var(--term-pink); }
+.tok-propertyName, .tok-attributeName, .tok-namespace { color: var(--term-blue); }
+.tok-definition, .tok-heading, .tok-tagName, .tok-standard { color: var(--term-green); }
+.tok-comment, .tok-meta { color: var(--term-muted); }

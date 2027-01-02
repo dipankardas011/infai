@@ -1,3 +1,4 @@
+import { Advanced } from "../../ui/Advanced";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../../lib/api";
@@ -141,6 +142,7 @@ export function GiveWork({
             />
           )}
         </label>
+        <Advanced text={text} change={setText} disabled={sending} />
         <Select size="sm" data-testid="work-target" aria-label="Send to" value={into} onChange={(e) => setTarget(e.target.value)} disabled={sending}>
           <option value="">New session</option>
           {targets.map((t) => (
