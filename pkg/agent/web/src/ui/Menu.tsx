@@ -83,6 +83,7 @@ export function Menu({
         size="sm"
         className={styles.trigger}
         aria-label={label}
+        title={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}

@@ -3,7 +3,7 @@ export type IconName =
   | "interactive" | "sidecar" | "brain" | "loop" | "swarm"
   | "tool" | "child" | "plug" | "search" | "fetch"
   | "closed" | "open" | "check" | "cross" | "pending" | "progress" | "stop"
-  | "up" | "down" | "parent" | "nested" | "enter" | "more" | "prompt" | "person" | "shield" | "copy";
+  | "up" | "down" | "parent" | "nested" | "enter" | "more" | "prompt" | "person" | "shield" | "copy" | "folder";
 
 export const taskIcon = { pending: "pending", in_progress: "progress", completed: "check" } as const;
 

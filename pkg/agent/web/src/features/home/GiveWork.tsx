@@ -187,8 +187,8 @@ export function GiveWork({
             )}
             <Field label="Folder (cwd)">
               <div className={styles.folder}>
-                <TextInput data-testid="work-folder" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="/absolute/path" title="Type a path, or pick a previous one with the arrow" />
-                {folders.length > 0 && <Menu plain icon="open" label="Previous folders" items={folders.map((folder) => ({ label: folder, run: () => setCwd(folder) }))} />}
+                <TextInput data-testid="work-folder" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="/absolute/path" title="Type a path, or pick a previous one with the folder button" />
+                {folders.length > 0 && <Menu plain icon="folder" label="Previous folders" items={folders.map((folder) => ({ label: folder, run: () => setCwd(folder) }))} />}
               </div>
             </Field>
             <Field label="Model">

@@ -13,6 +13,7 @@ import {
   createLucideIcon,
   Crosshair,
   Ellipsis,
+  FolderOpen,
   Hexagon,
   type LucideIcon,
   Plug,
@@ -71,6 +72,7 @@ const icons: Record<IconName, LucideIcon> = {
   shield: Shield,
   // Not two squares: those are a sidecar.
   copy: Clipboard,
+  folder: FolderOpen,
 };
 
 export function Icon({ name }: { name: IconName }) {
